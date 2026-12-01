@@ -1,14 +1,8 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../actions";
-
-const NAV = [
-  { href: "/admin", label: "Dashboard" },
-  { href: "/admin/clients", label: "Clients" },
-  { href: "/admin/vps", label: "VPs" },
-];
+import { AdminNav } from "./admin-nav";
 
 export default async function ProtectedAdminLayout({
   children,
@@ -17,6 +11,8 @@ export default async function ProtectedAdminLayout({
 }) {
   const supabase = await createClient();
 
+  // getUser() re-validates the token with Supabase Auth.
+  // getSession() only reads the cookie, so it must not be trusted server-side.
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -30,24 +26,30 @@ export default async function ProtectedAdminLayout({
   if (!profile) redirect("/admin/login");
 
   return (
-    <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b px-6 py-3">
-        <nav className="flex items-center gap-6 text-sm">
-          <span className="font-semibold">HireVP Admin</span>
-          {NAV.map((item) => (
-            <Link key={item.href} href={item.href} className="hover:underline">
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <form action={logout} className="flex items-center gap-4 text-sm">
-          <span>{profile.full_name}</span>
-          <button type="submit" className="underline">
-            Sign out
-          </button>
-        </form>
+    <div className="min-h-screen bg-white">
+      <header className="border-b bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+          <div className="flex items-center gap-8">
+            <span className="font-semibold text-blue-700">HireVP Admin</span>
+            <AdminNav />
+          </div>
+          <form action={logout} className="flex items-center gap-4 text-sm">
+            <span>
+              {profile.full_name}
+              <span className="ml-2 text-xs text-gray-500">
+                {profile.role === "super_admin" ? "Super Admin" : "Admin"}
+              </span>
+            </span>
+            <button
+              type="submit"
+              className="cursor-pointer rounded-lg px-3 py-1.5 text-gray-700 transition hover:bg-blue-50 hover:text-blue-700"
+            >
+              Sign out
+            </button>
+          </form>
+        </div>
       </header>
-      <main className="p-6">{children}</main>
+      <main className="mx-auto max-w-6xl p-6">{children}</main>
     </div>
   );
 }

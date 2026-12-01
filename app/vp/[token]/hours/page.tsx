@@ -1,0 +1,361 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Avatar } from "@/app/_components/avatar";
+import { UrlDialog } from "@/app/_components/url-dialog";
+import { formatMinutesHHMM } from "@/lib/duration";
+import {
+  addDaysKey,
+  buildWeekLog,
+  clockLabel,
+  expandLeaveDates,
+  localDateKey,
+  parseDateKey,
+  sessionMinutes,
+  sessionsForDay,
+  weekStartKey,
+  weekTotalMinutes,
+  zonedToInstant,
+  type DayLog,
+} from "@/lib/schedule";
+import { loadSessions, loadVpHome, scheduleOf, vpRpc } from "@/lib/vp-api";
+import {
+  ArrowLeftIcon,
+  CalendarIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  InfoIcon,
+  MailIcon,
+  PhoneIcon,
+} from "../../../admin/(protected)/icons";
+import { CancelLeaveButton } from "./cancel-button";
+import { RequestLeaveForm } from "./request-form";
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+type LeaveData = {
+  year: number;
+  total: number;
+  used: number;
+  pending: number;
+  remaining: number;
+  requests: { id: string; type_name: string; start_date: string; end_date: string; days: number; status: string; note: string | null; decision_note: string | null; decided_by_name: string | null; created_at: string; attachments: { id: string }[] }[];
+  types: { id: string; name: string; description: string | null }[];
+};
+
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
+const dateLabel = (key: string) => {
+  const p = parseDateKey(key);
+  return p ? `${MONTHS[p.m - 1]} ${p.d}, ${p.y}` : key;
+};
+const shortDate = (key: string) => {
+  const p = parseDateKey(key);
+  return p ? `${MONTHS[p.m - 1]} ${p.d}` : key;
+};
+const STATUS_STYLE: Record<string, string> = {
+  approved: "bg-green-600 text-white",
+  pending: "bg-amber-100 text-amber-800",
+  denied: "bg-red-100 text-red-700",
+  cancelled: "bg-gray-200 text-gray-600",
+};
+
+// The pill for one day. VPs see hours (HH:MM), "PTO" for approved time off, and a flag for a missing clock-out.
+function DayPill({ day }: { day: DayLog }) {
+  if (day.noClockOut) return <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-white" title="No clock-out was recorded for this day">No clock-out</span>;
+  if (day.minutes !== null && (day.minutes > 0 || day.live)) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold tabular-nums text-white">
+        {day.live ? <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> : <ClockIcon className="h-3.5 w-3.5" />}
+        {formatMinutesHHMM(day.minutes)}
+      </span>
+    );
+  }
+  if (day.leave) return <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">PTO</span>;
+  return <span className="text-gray-300">-</span>;
+}
+
+export default async function VpHoursPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { token } = await params;
+  const sp = await searchParams;
+  const home = await loadVpHome(token);
+  if (!home) notFound();
+  const { overview, status, now } = home;
+  const { vp, clients } = overview;
+  const tz = vp.timezone;
+  const schedule = scheduleOf(vp);
+
+  const today = localDateKey(now, tz);
+  const weekParam = first(sp.week);
+  const viewStart = weekStartKey(parseDateKey(weekParam) ? weekParam : today);
+  const thisWeekStart = weekStartKey(today);
+
+  // calendar (a month) and the selected day, both from the URL
+  const calParam = /^\d{4}-\d{2}$/.test(first(sp.cal)) ? first(sp.cal) : "";
+  const calOpen = calParam !== "" && parseDateKey(calParam + "-01") !== null;
+  const calFirst = calOpen ? calParam + "-01" : today.slice(0, 7) + "-01";
+  const calStart = weekStartKey(calFirst);
+  const selected = parseDateKey(first(sp.date)) ? first(sp.date) : "";
+  const requestOpen = first(sp.request) === "1";
+
+  const oldest = [viewStart, thisWeekStart, ...(calOpen ? [calStart] : [])].sort()[0];
+  const from = (() => {
+    const p = parseDateKey(addDaysKey(oldest, -3))!;
+    return zonedToInstant(p.y, p.m, p.d, 0, 0, tz);
+  })();
+  const [sessions, leave] = await Promise.all([
+    loadSessions(token, from, new Date(now.getTime() + 86_400_000)),
+    vpRpc<LeaveData>("vp_leave_overview", { p_token: token }),
+  ]);
+  const leaveDates = expandLeaveDates(leave.requests, schedule.workDays);
+
+  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates }; // no "absent" marks for the VP's own view
+  const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
+  const thisWeekMinutes = weekTotalMinutes(viewStart === thisWeekStart ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart }));
+
+  const base = `/vp/${token}/hours`;
+  const rangeLabel = `${shortDate(viewStart)} - ${shortDate(addDaysKey(viewStart, 6))}`;
+  const monthKey = today.slice(0, 7);
+  const working = status.kind === "ontime" || status.kind === "late";
+  const workingClient = clients.find((c) => c.id === overview.open_session?.client_id) ?? clients[0];
+  const clientName = (c: (typeof clients)[number]) => c.contact_name || c.company_name;
+  const logoUrl = (c: (typeof clients)[number]) => (c.logo_path ? `/vp/${token}/logo/${c.id}?v=${encodeURIComponent(c.logo_path)}` : null);
+
+  // month grid for the calendar
+  const monthDays: { key: string; inMonth: boolean; log: DayLog }[] = [];
+  if (calOpen) {
+    for (let w = 0; w < 6; w++) {
+      const weekLog = buildWeekLog({ ...logArgs, weekStart: addDaysKey(calStart, w * 7) });
+      for (const d of weekLog) monthDays.push({ key: d.key, inMonth: d.key.slice(0, 7) === calParam, log: d });
+    }
+  }
+  const prevMonth = calOpen ? addDaysKey(calParam + "-01", -1).slice(0, 7) : "";
+  const nextMonth = calOpen ? addDaysKey(calParam + "-28", 5).slice(0, 7) : "";
+  const monthTitle = calOpen ? `${MONTHS_LONG[Number(calParam.slice(5)) - 1]} ${calParam.slice(0, 4)}` : "";
+  const dayEntries = selected ? sessionsForDay(schedule, sessions, selected) : [];
+
+  const card = "rounded-2xl bg-white shadow-md ring-1 ring-slate-100";
+  const progress = leave.total > 0 ? Math.min(100, (leave.used / leave.total) * 100) : 0;
+  const minDate = addDaysKey(today, -31);
+
+  return (
+    <div>
+      <header className="flex items-center border-b bg-white px-4 py-4">
+        <Link href={`/vp/${token}`} aria-label="Back" className="rounded-full p-2 text-gray-600 transition hover:bg-slate-100">
+          <ArrowLeftIcon className="h-5 w-5" />
+        </Link>
+        <span className="mx-auto text-sm font-semibold tracking-wide text-blue-700">HireVP</span>
+        <span className="w-9" />
+      </header>
+
+      <main className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+        {first(sp.files) === "failed" && (
+          <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 lg:col-span-2">
+            Your request was sent, but some files could not be uploaded. Tell VP Care if they are important.
+          </p>
+        )}
+
+        {/* ---------------- left: client, hours, status ---------------- */}
+        <div className="space-y-4">
+          <section className={card}>
+            {clients.length === 0 ? (
+              <p className="p-6 text-sm text-gray-500">No client assigned yet.</p>
+            ) : (
+              clients.map((c, i) => (
+                <div key={c.id} className={i > 0 ? "border-t border-slate-100" : ""}>
+                  <div className="flex items-center gap-4 p-6">
+                    <Avatar name={clientName(c)} photoUrl={logoUrl(c)} size="lg" />
+                    <div>
+                      <h1 className="text-2xl font-semibold leading-tight">{clientName(c)}</h1>
+                      <span className="mt-1 inline-block rounded-full border px-2 py-0.5 text-xs font-medium">Client</span>
+                    </div>
+                  </div>
+                  <div className="space-y-3 border-t border-slate-100 px-6 py-4 text-sm text-gray-700">
+                    {c.contact_email && (
+                      <div className="flex items-center gap-3"><MailIcon className="h-4 w-4 shrink-0 text-gray-400" /><span className="truncate">{c.contact_email}</span></div>
+                    )}
+                    {c.contact_phone && (
+                      <div className="flex items-center gap-3"><PhoneIcon className="h-4 w-4 shrink-0 text-gray-400" />{c.contact_phone}</div>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+            <div className="grid grid-cols-2 divide-x divide-slate-100 border-t border-slate-100 py-5 text-center">
+              <div>
+                <div className="text-2xl font-semibold tabular-nums">{formatMinutesHHMM(Math.round(status.hoursToday * 60))}</div>
+                <div className="text-sm text-gray-500">Today</div>
+              </div>
+              <div>
+                <div className="text-2xl font-semibold tabular-nums">{formatMinutesHHMM(thisWeekMinutes)}</div>
+                <div className="text-sm text-gray-500">This Week</div>
+              </div>
+            </div>
+          </section>
+
+          {working ? (
+            <div className="flex flex-col items-center rounded-2xl bg-green-600 px-4 py-5 text-center text-white shadow-sm">
+              <span className="flex items-center gap-2 text-lg font-semibold"><span className="h-2.5 w-2.5 rounded-full bg-white" />{overview.open_break ? "On a break" : "Working"}</span>
+              {workingClient && <span className="text-sm opacity-90">on {clientName(workingClient)}</span>}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center rounded-2xl bg-gray-200 px-4 py-5 text-center text-gray-600">
+              <span className="text-lg font-semibold">Not clocked in</span>
+            </div>
+          )}
+        </div>
+
+        {/* ---------------- right: time log + time off ---------------- */}
+        <div className="space-y-6">
+          <section className={card}>
+            <div className="flex items-center justify-between p-5">
+              <h2 className="text-xl font-semibold">Time log</h2>
+              <div className="flex items-center gap-2 text-sm">
+                <Link href={`${base}?cal=${monthKey}`} aria-label="Open the calendar" className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50 hover:text-blue-700">
+                  <CalendarIcon className="h-5 w-5" />
+                </Link>
+                {viewStart !== thisWeekStart && <Link href={base} className="rounded-lg px-3 py-1 text-blue-700 transition hover:bg-blue-50">This week</Link>}
+                <Link href={`${base}?week=${addDaysKey(viewStart, -7)}`} aria-label="Previous week" className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50"><ChevronLeftIcon className="h-4 w-4" /></Link>
+                <span className="min-w-28 text-center font-medium">{rangeLabel}</span>
+                <Link href={`${base}?week=${addDaysKey(viewStart, 7)}`} aria-label="Next week" className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50"><ChevronRightIcon className="h-4 w-4" /></Link>
+              </div>
+            </div>
+            <div className="grid grid-cols-7 bg-slate-50 text-center text-sm">
+              {log.map((d) => (
+                <div key={d.key} className="py-3">
+                  <div className="font-semibold text-gray-800">{DAY_NAMES[d.dow]}</div>
+                  <div className={d.isToday ? "mx-auto mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white" : "mt-0.5 text-xs text-gray-500"}>{d.day}</div>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 text-center">
+              {log.map((d) => (
+                <div key={d.key} className="flex items-center justify-center px-0.5 py-5"><DayPill day={d} /></div>
+              ))}
+            </div>
+          </section>
+
+          <section className={card}>
+            <div className="flex items-center justify-between p-5">
+              <h2 className="flex items-center gap-2 text-xl font-semibold">Time off <InfoIcon className="h-4 w-4 text-gray-400" /></h2>
+              <Link href={`${base}?request=1`} className="rounded-lg border-2 border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50">Request time off</Link>
+            </div>
+            <div className="border-t border-slate-100 p-5">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ["Total", leave.total, "Your yearly time-off days, set by VP Care"],
+                  ["Used", leave.used, "Approved days this year"],
+                  ["Remaining", leave.remaining, "Total minus used"],
+                  ["Pending", leave.pending, "Days waiting for a decision"],
+                ].map(([label, value, hint]) => (
+                  <div key={String(label)} title={String(hint)} className="rounded-xl bg-slate-50 py-4 text-center">
+                    <div className="text-2xl font-semibold">{value}</div>
+                    <div className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-5 text-center text-sm text-gray-600">{leave.used}/{leave.total} days</div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${progress}%` }} /></div>
+            </div>
+
+            {leave.requests.length > 0 && (
+              <div className="overflow-x-auto border-t border-slate-100">
+                <table className="w-full min-w-[34rem] text-left text-sm">
+                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-gray-600">
+                    <tr><th className="px-5 py-3">Date range</th><th className="px-3 py-3">Type</th><th className="px-3 py-3">Days</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Requested</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {leave.requests.map((r) => (
+                      <tr key={r.id} className="align-top">
+                        <td className="px-5 py-4">
+                          <div className="font-medium">{r.start_date === r.end_date ? dateLabel(r.start_date) : `${dateLabel(r.start_date)} - ${dateLabel(r.end_date)}`}</div>
+                          {r.note && <div className="mt-1 max-w-56 text-xs text-gray-500">{r.note}</div>}
+                          {(r.status === "approved" || r.status === "denied") && (r.decided_by_name || r.decision_note) && (
+                            <div className="mt-1 max-w-56 text-xs text-gray-500">
+                              {r.status === "approved" ? "Approved" : "Denied"} by {r.decided_by_name ?? "VP Care"}{r.decision_note ? `: ${r.decision_note}` : ""}
+                            </div>
+                          )}
+                          {r.attachments.length > 0 && <div className="mt-1 text-xs text-gray-400">{r.attachments.length} file{r.attachments.length > 1 ? "s" : ""} attached</div>}
+                        </td>
+                        <td className="px-3 py-4"><span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span></td>
+                        <td className="px-3 py-4">{r.days}</td>
+                        <td className="px-3 py-4">
+                          <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</span>
+                          {r.status === "pending" && <div className="mt-2"><CancelLeaveButton token={token} requestId={r.id} /></div>}
+                        </td>
+                        <td className="px-3 py-4 text-gray-600">{dateLabel(localDateKey(new Date(r.created_at), tz))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      </main>
+
+      {/* ---------------- time log calendar ---------------- */}
+      <UrlDialog open={calOpen} closeHref={base} title="Time Log Calendar" maxWidth="max-w-5xl">
+        {calOpen && (
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+            <div>
+              <div className="mb-3 flex items-center justify-between">
+                <Link href={`${base}?cal=${prevMonth}`} aria-label="Previous month" className="rounded-lg p-1.5 hover:bg-slate-100"><ChevronLeftIcon className="h-5 w-5" /></Link>
+                <span className="font-semibold">{monthTitle}</span>
+                <Link href={`${base}?cal=${nextMonth}`} aria-label="Next month" className="rounded-lg p-1.5 hover:bg-slate-100"><ChevronRightIcon className="h-5 w-5" /></Link>
+              </div>
+              <div className="grid grid-cols-7 overflow-hidden rounded-xl border text-sm">
+                {DAY_NAMES.map((n) => <div key={n} className="border-b bg-slate-50 py-2 text-center font-semibold">{n}</div>)}
+                {monthDays.map(({ key, inMonth, log: d }) => (
+                  <Link
+                    key={key}
+                    href={`${base}?cal=${calParam}&date=${key}`}
+                    aria-label={`${dateLabel(key)}`}
+                    className={`min-h-20 border-b border-r p-1.5 transition hover:bg-blue-50 ${selected === key ? "bg-blue-50 ring-2 ring-inset ring-blue-400" : ""}`}
+                  >
+                    <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-300"}`}>{Number(key.slice(8))}</div>
+                    {inMonth && <div className="mt-1"><DayPill day={d} /></div>}
+                  </Link>
+                ))}
+              </div>
+            </div>
+            <aside className="space-y-4 text-sm">
+              <div>
+                <div className="mb-2 font-semibold">Virtual Professionals</div>
+                <div className="flex items-center gap-2"><Avatar name={vp.full_name} photoUrl={vp.photo_path ? `/vp/${token}/photo?v=${encodeURIComponent(vp.photo_path)}` : null} size="sm" />{vp.full_name}</div>
+              </div>
+              <div>
+                <div className="mb-2 flex items-center gap-2 font-semibold"><ClockIcon className="h-4 w-4" />{selected ? dateLabel(selected) : "Pick a day"}</div>
+                {selected && leaveDates.has(selected) && dayEntries.length === 0 && <p className="text-green-700">Approved time off</p>}
+                {selected && dayEntries.length === 0 && !leaveDates.has(selected) && <p className="text-gray-500">No time entries for this date</p>}
+                <ul className="space-y-2">
+                  {dayEntries.map((s) => {
+                    const m = sessionMinutes(s, now);
+                    return (
+                      <li key={s.clockIn.toISOString()} className="rounded-xl bg-slate-50 px-3 py-2">
+                        <div>{clockLabel(s.clockIn, tz)} → {s.clockOut ? clockLabel(s.clockOut, tz) : m.invalid ? "no clock-out" : "now"}</div>
+                        <div className="text-xs text-gray-500">{m.invalid ? "No clock-out recorded" : `${formatMinutesHHMM(m.minutes)} hrs`}</div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </aside>
+          </div>
+        )}
+      </UrlDialog>
+
+      {/* ---------------- request time off ---------------- */}
+      <UrlDialog open={requestOpen} closeHref={base} title="Request time off">
+        {requestOpen && <RequestLeaveForm token={token} types={leave.types} minDate={minDate} />}
+      </UrlDialog>
+    </div>
+  );
+}

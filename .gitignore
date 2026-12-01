@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+*.rar
+*.zip
+*.xlsx
+.next-old
+*.rar
+*.zip
+*.xlsx
+.next-old

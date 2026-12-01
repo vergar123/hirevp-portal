@@ -1,0 +1,122 @@
+"use server";
+
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { appOrigin } from "@/lib/app-url";
+import { sendEmail, listFromEnv } from "@/lib/email";
+import { MAX_ATTACHMENTS, checkAttachment, getStore, newAttachmentKey } from "@/lib/files";
+import { isPlausibleToken } from "@/lib/token";
+import { vpErrorMessage, vpRpc, type VpOverview } from "@/lib/vp-api";
+
+export type Result = { error: string | null };
+
+async function clientIp(): Promise<string> {
+  const h = await headers();
+  return (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim();
+}
+
+async function run(token: string, work: () => Promise<unknown>): Promise<Result> {
+  if (!isPlausibleToken(token)) return { error: "This link is no longer valid. Ask VP Care for a new one." };
+  try {
+    await work();
+    revalidatePath(`/vp/${token}`, "layout");
+    return { error: null };
+  } catch (e) {
+    return { error: vpErrorMessage(e) };
+  }
+}
+
+export const clockInAction = async (token: string, clientId: string | null): Promise<Result> =>
+  run(token, async () => vpRpc("vp_clock_in", { p_token: token, p_client_id: clientId || null, p_ip: await clientIp() }));
+
+export const clockOutAction = async (token: string): Promise<Result> =>
+  run(token, async () => vpRpc("vp_clock_out", { p_token: token, p_ip: await clientIp() }));
+
+export const breakStartAction = async (token: string): Promise<Result> => run(token, () => vpRpc("vp_break_start", { p_token: token }));
+export const breakEndAction = async (token: string): Promise<Result> => run(token, () => vpRpc("vp_break_end", { p_token: token }));
+export const markNotificationsReadAction = async (token: string): Promise<Result> =>
+  run(token, () => vpRpc("vp_mark_notifications_read", { p_token: token }));
+export const cancelLeaveAction = async (token: string, requestId: string): Promise<Result> =>
+  run(token, () => vpRpc("vp_cancel_leave", { p_token: token, p_request_id: requestId }));
+
+/* ------------------------------ request time off ------------------------------ */
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export async function requestLeaveAction(token: string, _prev: Result, formData: FormData): Promise<Result> {
+  if (!isPlausibleToken(token)) return { error: "This link is no longer valid. Ask VP Care for a new one." };
+
+  const typeId = String(formData.get("type") ?? "");
+  const start = String(formData.get("start") ?? "");
+  const end = String(formData.get("end") ?? "");
+  const note = String(formData.get("note") ?? "").trim();
+  if (!typeId) return { error: "Choose the type of time off." };
+  if (!DATE_RE.test(start) || !DATE_RE.test(end)) return { error: "Pick a start date and an end date." };
+  if (end < start) return { error: "The end date must not be before the start date." };
+  if (note.length > 1000) return { error: "The notes are too long (1000 characters at most)." };
+
+  // Check every file BEFORE creating the request, so a bad file never leaves a half-made request
+  const files = (formData.getAll("files") as File[]).filter((f) => f && typeof f.arrayBuffer === "function" && f.size > 0);
+  if (files.length > MAX_ATTACHMENTS) return { error: `You can attach up to ${MAX_ATTACHMENTS} files.` };
+  const checked: { name: string; mime: string; bytes: Buffer }[] = [];
+  for (const f of files) {
+    const bytes = Buffer.from(await f.arrayBuffer());
+    const c = checkAttachment(f.name, bytes);
+    if (!c.ok) return { error: c.error };
+    checked.push({ name: c.name, mime: c.mime, bytes });
+  }
+
+  let requestId: string;
+  let days: number;
+  let overview: VpOverview;
+  let typeName = "Time off";
+  try {
+    const created = await vpRpc<{ id: string; days: number }>("vp_request_leave", { p_token: token, p_type_id: typeId, p_start: start, p_end: end, p_note: note || null });
+    requestId = created.id;
+    days = created.days;
+    overview = await vpRpc<VpOverview>("vp_overview", { p_token: token });
+    const lo = await vpRpc<{ types: { id: string; name: string }[] }>("vp_leave_overview", { p_token: token });
+    typeName = lo.types.find((t) => t.id === typeId)?.name ?? "Time off"; // from the database, not from the form
+  } catch (e) {
+    return { error: vpErrorMessage(e) };
+  }
+
+  // Files go to private storage, then are recorded against the request
+  let failed = 0;
+  if (checked.length > 0) {
+    try {
+      const store = getStore();
+      for (const f of checked) {
+        try {
+          const key = newAttachmentKey(requestId, f.name);
+          await store.put(key, f.bytes, f.mime);
+          await vpRpc("vp_add_leave_attachment", { p_token: token, p_request_id: requestId, p_path: key, p_name: f.name, p_mime: f.mime, p_size: f.bytes.length });
+        } catch (e) {
+          failed++;
+          console.error("Attachment failed:", e);
+        }
+      }
+    } catch (e) {
+      failed = checked.length;
+      console.error("File storage unavailable:", e);
+    }
+  }
+
+  // Tell VP Care (and the client) there is a new request. Never blocks the VP.
+  try {
+    const origin = await appOrigin();
+    const range = start === end ? start : `${start} to ${end}`;
+    const recipients = [...listFromEnv("LEAVE_NOTIFY_EMAILS"), ...overview.clients.map((c) => c.contact_email ?? "").filter(Boolean)];
+    await sendEmail({
+      to: [...new Set(recipients)],
+      subject: `Time off request: ${overview.vp.full_name} (${range})`,
+      text: `${overview.vp.full_name} asked for ${days} day(s) of ${typeName}: ${range}.${note ? `\n\nNote from ${overview.vp.full_name}: ${note}` : ""}\n\nThe client can approve or deny it from their dashboard link. VP Care can also decide: ${origin}/admin/time-off`,
+    });
+  } catch (e) {
+    console.error("Notification email failed:", e);
+  }
+
+  revalidatePath(`/vp/${token}`, "layout");
+  redirect(`/vp/${token}/hours${failed ? "?files=failed" : ""}`);
+}

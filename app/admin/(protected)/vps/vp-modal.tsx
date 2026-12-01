@@ -1,0 +1,196 @@
+"use client";
+
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { initialsOf } from "@/app/_components/avatar";
+import { SearchPicker } from "@/app/_components/search-picker";
+import { CameraIcon, XIcon } from "../icons";
+import { saveVpAction } from "./vp-actions";
+
+type ClientOption = { id: string; name: string };
+
+export type VpModalInitial = {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  timezone: string;
+  workDays: number[];
+  shiftStart: string; // "HH:MM"
+  shiftEnd: string;
+  status: string;
+  clientIds: string[];
+  photoUrl: string | null;
+};
+
+const DAYS = [
+  [1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"],
+] as const;
+const COMMON_ZONES = ["Asia/Manila", "Asia/Kolkata", "Africa/Johannesburg", "America/Chicago", "America/New_York", "America/Los_Angeles", "Europe/London", "Australia/Sydney", "UTC"];
+
+const FIELD = "w-full rounded-lg bg-slate-100 px-3 py-3 text-sm outline-none transition focus:bg-white focus:ring-2 focus:ring-blue-500";
+
+function Labeled({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block text-sm">
+      <span className="mb-1 block font-medium text-gray-700">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-gray-500">{hint}</span>}
+    </label>
+  );
+}
+
+export function VpModal({
+  open,
+  closeHref,
+  clients,
+  zones,
+  initial,
+}: {
+  open: boolean;
+  closeHref: string;
+  clients: ClientOption[];
+  zones: string[];
+  initial?: VpModalInitial;
+}) {
+  const router = useRouter();
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  const [fullName, setFullName] = useState(initial?.fullName ?? "");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
+  const [timezone, setTimezone] = useState(initial?.timezone ?? "Asia/Manila");
+  const [workDays, setWorkDays] = useState<number[]>(initial?.workDays ?? [1, 2, 3, 4, 5]);
+  const [shiftStart, setShiftStart] = useState(initial?.shiftStart ?? "");
+  const [shiftEnd, setShiftEnd] = useState(initial?.shiftEnd ?? "");
+  const [status, setStatus] = useState(initial?.status ?? "active");
+  const [clientIds, setClientIds] = useState<string[]>(initial?.clientIds ?? []);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(initial?.photoUrl ?? null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+
+  const editing = Boolean(initial);
+  const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const data = new FormData();
+    if (initial?.id) data.set("id", initial.id);
+    data.set("fullName", fullName);
+    data.set("email", email);
+    data.set("phone", phone);
+    data.set("timezone", timezone);
+    data.set("status", status);
+    data.set("shiftStart", shiftStart);
+    data.set("shiftEnd", shiftEnd);
+    workDays.forEach((d) => data.append("workDays", String(d)));
+    clientIds.forEach((c) => data.append("clientIds", c));
+    if (photo) data.set("photo", photo);
+    if (removePhoto) data.set("removePhoto", "1");
+    startTransition(async () => {
+      try {
+        const result = await saveVpAction(data);
+        if (result.error) return setError(result.error);
+        router.replace(closeHref);
+      } catch {
+        setError("Could not reach the server. Check your connection and try again.");
+      }
+    });
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onClose={() => { if (open) router.replace(closeHref); }}
+      onCancel={(e) => { if (pending) e.preventDefault(); }}
+      className="m-auto w-full max-w-xl rounded-2xl p-0 shadow-xl backdrop:bg-black/50"
+    >
+      <form onSubmit={submit} className="max-h-[90vh] space-y-5 overflow-y-auto p-6">
+        <div className="flex items-start justify-between">
+          <h2 id={titleId} className="text-lg font-semibold">{editing ? "Edit virtual professional" : "Add new virtual professional"}</h2>
+          <button type="button" aria-label="Close" disabled={pending} onClick={() => router.replace(closeHref)} className="cursor-pointer rounded-lg p-1 text-gray-500 transition hover:bg-gray-100 disabled:opacity-50">
+            <XIcon className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <button type="button" aria-label="Choose a photo" onClick={() => fileInput.current?.click()} className="group relative flex h-24 w-24 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl bg-blue-500 text-3xl font-semibold text-white transition">
+            {preview && !removePhoto ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span>{initialsOf(fullName)}</span>
+            )}
+            <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100"><CameraIcon className="h-6 w-6" /></span>
+          </button>
+          <div className="text-sm text-gray-600">
+            <button type="button" onClick={() => fileInput.current?.click()} className="cursor-pointer font-medium text-blue-700 hover:underline">{preview && !removePhoto ? "Change photo" : "Upload photo"}</button>
+            {preview && !removePhoto && <button type="button" onClick={() => { setRemovePhoto(true); setPhoto(null); }} className="ml-3 cursor-pointer text-red-600 hover:underline">Remove</button>}
+            <div className="mt-1 text-xs text-gray-500">JPG, PNG or WebP. Only admins can change it.</div>
+          </div>
+          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; setPhoto(f); setRemovePhoto(false); if (f) setPreview(URL.createObjectURL(f)); }} />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Labeled label="Full name *"><input aria-label="Full name" required autoFocus maxLength={200} value={fullName} onChange={(e) => setFullName(e.target.value)} className={FIELD} /></Labeled>
+          <Labeled label="Email *"><input aria-label="Email" required type="email" maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} className={FIELD} /></Labeled>
+          <Labeled label="Phone (WhatsApp)" hint="With the country code, like +639171234567. A leading 0 works for the Philippines, India and South Africa."><input aria-label="Phone" type="tel" maxLength={30} value={phone} onChange={(e) => setPhone(e.target.value)} className={FIELD} /></Labeled>
+          <Labeled label="Time zone *" hint="Where the VP works. Their shift times are in this zone.">
+            <select aria-label="Time zone" value={timezone} onChange={(e) => setTimezone(e.target.value)} className={FIELD}>
+              <optgroup label="Common">{COMMON_ZONES.map((z) => <option key={z} value={z}>{z}</option>)}</optgroup>
+              <optgroup label="All">{zones.filter((z) => !COMMON_ZONES.includes(z)).map((z) => <option key={z} value={z}>{z}</option>)}</optgroup>
+            </select>
+          </Labeled>
+        </div>
+
+        <div className="rounded-xl border p-4">
+          <div className="mb-3 text-sm font-medium text-gray-700">Schedule</div>
+          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Work days">
+            {DAYS.map(([n, label]) => (
+              <button key={n} type="button" aria-pressed={workDays.includes(n)} onClick={() => setWorkDays(toggle(workDays, n))} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${workDays.includes(n) ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Labeled label="Shift starts"><input aria-label="Shift starts" type="time" value={shiftStart} onChange={(e) => setShiftStart(e.target.value)} className={FIELD} /></Labeled>
+            <Labeled label="Shift ends"><input aria-label="Shift ends" type="time" value={shiftEnd} onChange={(e) => setShiftEnd(e.target.value)} className={FIELD} /></Labeled>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">Days are the days a shift <b>starts</b>. If the end is earlier than the start, the shift crosses midnight (for example 21:00 to 05:00). Leave both empty if there is no fixed shift.</p>
+        </div>
+
+        <div className="rounded-xl border p-4">
+          <div className="mb-3 text-sm font-medium text-gray-700">Clients</div>
+          <SearchPicker noun="clients" options={clients.map((c) => ({ id: c.id, label: c.name }))} selected={clientIds} onChange={setClientIds} />
+        </div>
+
+        {editing && (
+          <Labeled label="Status" hint="Paused and offboarded VPs disappear from the list and their dashboard link stops working.">
+            <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={FIELD}>
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="offboarded">Offboarded</option>
+            </select>
+          </Labeled>
+        )}
+
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+
+        <button type="submit" disabled={pending || !fullName.trim() || !email.trim()} className="w-full cursor-pointer rounded-lg bg-blue-600 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300">
+          {pending ? "Saving..." : editing ? "Save changes" : "Add VP"}
+        </button>
+      </form>
+    </dialog>
+  );
+}

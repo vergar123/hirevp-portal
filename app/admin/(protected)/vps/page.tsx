@@ -1,0 +1,379 @@
+import Link from "next/link";
+import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
+import { Avatar } from "@/app/_components/avatar";
+import { loadClients, loadVpDirectory, type VpWithStatus } from "@/lib/data";
+import { formatHHMM } from "@/lib/duration";
+import { clockLabel, type VpKind } from "@/lib/schedule";
+import { RANK, needsAttention, pillText } from "@/lib/vp-display";
+import { lateMessage, overdueMessage, staleMessage, whatsappUrl } from "@/lib/whatsapp";
+import { BriefcaseIcon, ChatIcon } from "../icons";
+import { getTimeZones } from "@/lib/validation";
+import { LoadError } from "../load-error";
+import { VpModal } from "./vp-modal";
+
+/* ==========================================================================
+   Look and feel
+   ========================================================================== */
+
+const PAGE_SIZE = 10;
+type SortKey = "vp" | "status" | "hours";
+
+const PILL: Record<VpKind, { box: string; dot: string }> = {
+  overdue: { box: "bg-orange-100 text-orange-800", dot: "bg-orange-500" },
+  stale: { box: "bg-red-100 text-red-700", dot: "bg-red-600" },
+  late: { box: "bg-red-100 text-red-700", dot: "bg-red-600" },
+  ontime: { box: "bg-green-100 text-green-700", dot: "bg-green-600" },
+  soon: { box: "bg-blue-100 text-blue-700", dot: "bg-blue-500" },
+  done: { box: "bg-gray-200 text-gray-600", dot: "bg-gray-400" },
+  unscheduled: { box: "bg-gray-200 text-gray-600", dot: "bg-gray-400" },
+  leave: { box: "bg-teal-100 text-teal-800", dot: "bg-teal-500" },
+};
+
+/* ==========================================================================
+   Helpers
+   ========================================================================== */
+
+const clientName = (c: { contact_name: string | null; company_name: string }) => c.contact_name || c.company_name;
+
+function first(v: string | string[] | undefined): string {
+  return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
+}
+
+type ListParams = { q: string; sort: SortKey; dir: string; page: number; attention: boolean };
+
+function buildHref(p: ListParams, overrides: Partial<ListParams> = {}, extra: Record<string, string> = {}) {
+  const x = { ...p, ...overrides };
+  const params = new URLSearchParams();
+  if (x.q) params.set("q", x.q);
+  if (x.attention) params.set("attention", "1");
+  if (x.sort !== "vp") params.set("sort", x.sort);
+  if (x.dir !== "asc") params.set("dir", x.dir);
+  if (x.page > 1) params.set("page", String(x.page));
+  for (const [k, v] of Object.entries(extra)) params.set(k, v);
+  const qs = params.toString();
+  return qs ? `/admin/vps?${qs}` : "/admin/vps";
+}
+
+function StatusBlock({ row }: { row: VpWithStatus }) {
+  const { live: d, clients } = row;
+  const base = "flex min-w-0 flex-1 flex-col items-center justify-center px-3 text-center";
+
+  if (d.kind === "ontime" || d.kind === "late") {
+    const who = clients.length === 0 ? null : clientName(clients[0]) + (clients.length > 1 ? ` +${clients.length - 1}` : "");
+    return (
+      <div className={`${base} bg-green-600 text-white`}>
+        <span className="text-xs">{who ? "Working for" : "Clocked in"}</span>
+        <span className="w-full truncate text-sm font-semibold">{who ?? "No client yet"}</span>
+        {d.since && <span className="text-xs opacity-90">since {d.since}</span>}
+      </div>
+    );
+  }
+  if (d.kind === "overdue") {
+    return (
+      <div className={`${base} bg-red-600 text-white`}>
+        <span className="text-sm font-semibold">Not clocked in</span>
+        <span className="text-xs opacity-90">due {d.shift}</span>
+      </div>
+    );
+  }
+  if (d.kind === "stale") {
+    return (
+      <div className={`${base} bg-red-600 text-white`}>
+        <span className="text-sm font-semibold">No clock-out</span>
+        <span className="text-xs opacity-90">in {d.since}</span>
+      </div>
+    );
+  }
+  return (
+    <div className={`${base} bg-gray-200 text-gray-600`}>
+      <span className="text-sm font-semibold">{d.kind === "unscheduled" ? "No schedule" : "Idle"}</span>
+    </div>
+  );
+}
+
+function followUpLink(row: VpWithStatus): string | null {
+  const { live: d, full_name, phone } = row;
+  const message =
+    d.kind === "overdue"
+      ? overdueMessage(full_name, d.shift)
+      : d.kind === "stale"
+        ? staleMessage(full_name, d.since ?? "")
+        : lateMessage(full_name, d.shift, d.lateMinutes ?? 0);
+  // WHATSAPP_TEST_NUMBER (in .env.local) sends every chat to YOUR number while you are testing
+  return whatsappUrl(process.env.WHATSAPP_TEST_NUMBER || phone || "", message);
+}
+
+/* ==========================================================================
+   Page
+   ========================================================================== */
+
+export default async function VpsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+
+  const q = first(sp.q).trim().slice(0, 100);
+  const sortParam = first(sp.sort);
+  const sortKey: SortKey = sortParam === "status" || sortParam === "hours" ? sortParam : "vp";
+  const ascending = first(sp.dir) !== "desc";
+  const dir = ascending ? "asc" : "desc";
+  const attention = first(sp.attention) === "1";
+
+  const now = new Date();
+  let allRows: VpWithStatus[];
+  try {
+    allRows = await loadVpDirectory(now);
+  } catch (error) {
+    return <LoadError error={error} />;
+  }
+
+  const isNew = first(sp.new) === "1";
+  let clientOptions: { id: string; name: string }[] = [];
+  if (isNew) {
+    try {
+      clientOptions = (await loadClients())
+        .filter((c) => c.status === "active")
+        .map((c) => ({ id: c.id, name: c.contact_name ? `${c.company_name} (${c.contact_name})` : c.company_name }));
+    } catch (error) {
+      return <LoadError error={error} />;
+    }
+  }
+
+  const attentionCount = allRows.filter((r) => needsAttention(r.live.kind)).length;
+  const needle = q.toLowerCase();
+
+  const filtered = allRows.filter((r) => {
+    if (attention && !needsAttention(r.live.kind)) return false;
+    if (!needle) return true;
+    return (
+      r.full_name.toLowerCase().includes(needle) ||
+      r.clients.some(
+        (c) => (c.contact_name ?? "").toLowerCase().includes(needle) || c.company_name.toLowerCase().includes(needle)
+      )
+    );
+  });
+
+  const sign = ascending ? 1 : -1;
+  const sorted = [...filtered].sort((a, b) => {
+    const byName = a.full_name.localeCompare(b.full_name);
+    if (sortKey === "status") return sign * (RANK[a.live.kind] - RANK[b.live.kind]) || byName;
+    if (sortKey === "hours") return sign * (a.live.hoursToday - b.live.hoursToday) || byName;
+    return sign * byName;
+  });
+
+  const total = sorted.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const requestedPage = Math.max(1, Math.floor(Number(first(sp.page))) || 1);
+  const page = Math.min(requestedPage, totalPages);
+  const from = (page - 1) * PAGE_SIZE;
+  const rows = sorted.slice(from, from + PAGE_SIZE);
+
+  const base: ListParams = { q, sort: sortKey, dir, page, attention };
+  const sortHref = (key: SortKey) =>
+    buildHref(base, { sort: key, dir: sortKey === key && ascending ? "desc" : "asc", page: 1 });
+  const arrow = (key: SortKey) => (sortKey === key ? (ascending ? " ▲" : " ▼") : "");
+
+  const GRID = "grid grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,2.6fr)_9rem] gap-4";
+  const pagerLink = "rounded-lg border border-blue-200 px-3 py-1.5 text-blue-700 transition hover:bg-blue-50";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Virtual professionals</h1>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+            {ADMIN_TIMEZONE_LABEL}: {clockLabel(now, ADMIN_TIMEZONE)}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={buildHref(base, { attention: !attention, page: 1 })}
+            aria-pressed={attention}
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition ${
+              attention
+                ? "border-red-600 bg-red-600 text-white hover:bg-red-700"
+                : "border-red-300 bg-white text-red-700 hover:bg-red-50"
+            }`}
+          >
+            Needs attention
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                attention ? "bg-white text-red-700" : "bg-red-100 text-red-700"
+              }`}
+            >
+              {attentionCount}
+            </span>
+          </Link>
+          <Link
+            href={buildHref({ q, sort: sortKey, dir, page, attention }, {}, { new: "1" })}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
+          >
+            <span aria-hidden="true" className="text-base leading-none">+</span>
+            Add new VP
+          </Link>
+          <form action="/admin/vps" method="get" className="flex gap-2">
+            {attention && <input type="hidden" name="attention" value="1" />}
+            <input
+              name="q"
+              defaultValue={q}
+              placeholder="Search VP or client"
+              aria-label="Search virtual professionals"
+              className="w-64 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+              type="submit"
+              className="cursor-pointer rounded-lg border border-blue-600 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50"
+            >
+              Search
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {rows.length === 0 && (
+        <p className="text-sm text-gray-600">
+          {q || attention ? (
+            <>
+              No virtual professionals match.{" "}
+              <Link href="/admin/vps" className="text-blue-700 underline">
+                Clear filters
+              </Link>
+            </>
+          ) : (
+            "No virtual professionals yet."
+          )}
+        </p>
+      )}
+
+      {rows.length > 0 && (
+        <div className="space-y-2">
+          <div
+            className={`${GRID} rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-600`}
+          >
+            <Link href={sortHref("vp")} className="transition hover:text-blue-700">
+              Virtual professional{arrow("vp")}
+            </Link>
+            <span>Clients</span>
+            <div className="flex">
+              <Link href={sortHref("status")} className="flex-1 transition hover:text-blue-700">
+                Status{arrow("status")}
+              </Link>
+              <Link href={sortHref("hours")} className="w-28 text-center transition hover:text-blue-700">
+                Hours{arrow("hours")}
+              </Link>
+            </div>
+            <span>Follow-up</span>
+          </div>
+
+          {rows.map((row) => {
+            const d = row.live;
+            const whatsapp = needsAttention(d.kind) ? followUpLink(row) : null;
+
+            return (
+              // No border: a soft tinted card that turns light blue (with a lift) on hover.
+              // The whole row opens the VP's profile: the name is a link stretched over the row
+              // (after:inset-0). Things that must stay hoverable/clickable on top get `relative z-10`.
+              <div
+                key={row.id}
+                className={`${GRID} group relative items-center rounded-2xl bg-slate-50 p-3 transition-all duration-150 hover:bg-blue-100/70 hover:shadow-md`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <Avatar name={row.full_name} photoUrl={row.photoPath ? `/admin/files/${row.photoPath}` : null} />
+                  <div className="min-w-0 space-y-1.5">
+                    <Link
+                      href={`/admin/vps/${row.id}`}
+                      className="block truncate rounded-lg text-base font-semibold text-gray-900 transition-colors after:absolute after:inset-0 after:rounded-2xl after:content-[''] group-hover:text-blue-600 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-blue-500"
+                    >
+                      {row.full_name}
+                    </Link>
+                    <div
+                      title={pillText(d)}
+                      className={`relative z-10 inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${PILL[d.kind].box}`}
+                    >
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${PILL[d.kind].dot}`} />
+                      <span className="truncate">{pillText(d)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex min-w-0 items-center gap-2 text-sm">
+                  {row.clients.length === 0 ? (
+                    <span className="text-gray-400">No clients</span>
+                  ) : (
+                    <>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-gray-500 shadow-sm">
+                        <BriefcaseIcon className="h-4 w-4" />
+                      </span>
+                      <span
+                        className="relative z-10 truncate font-medium text-gray-800"
+                        title={row.clients.map((c) => c.company_name).join(", ")}
+                      >
+                        {row.clients.map(clientName).join(" / ")}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex h-16 overflow-hidden rounded-xl shadow-sm">
+                  <StatusBlock row={row} />
+                  <div className="flex w-28 shrink-0 flex-col items-center justify-center bg-blue-600 px-2 text-center text-white">
+                    <span className="text-base font-semibold tabular-nums">{formatHHMM(d.hoursToday)}</span>
+                    <span className="text-xs opacity-90">hrs today</span>
+                  </div>
+                </div>
+
+                <div>
+                  {needsAttention(d.kind) ? (
+                    whatsapp ? (
+                      <a
+                        href={whatsapp}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Message ${row.full_name} on WhatsApp (opens in a new tab)`}
+                        className="relative z-10 inline-flex items-center gap-2 rounded-lg border border-green-600 bg-white px-3 py-2 text-sm font-medium text-green-700 transition hover:bg-green-600 hover:text-white hover:shadow-sm"
+                      >
+                        <ChatIcon className="h-4 w-4" />
+                        WhatsApp
+                      </a>
+                    ) : (
+                      <span
+                        title="No valid WhatsApp number on file"
+                        className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-400"
+                      >
+                        <ChatIcon className="h-4 w-4" />
+                        No number
+                      </span>
+                    )
+                  ) : (
+                    <span className="text-gray-300">-</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="flex items-center justify-between pt-2 text-sm text-gray-600">
+            <span>
+              Showing {from + 1}-{from + rows.length} of {total}
+            </span>
+            <div className="flex gap-2">
+              {page > 1 && (
+                <Link href={buildHref(base, { page: page - 1 })} className={pagerLink}>
+                  Previous
+                </Link>
+              )}
+              {page < totalPages && (
+                <Link href={buildHref(base, { page: page + 1 })} className={pagerLink}>
+                  Next
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {isNew && <VpModal key="new" open closeHref={buildHref(base)} clients={clientOptions} zones={getTimeZones()} />}
+    </div>
+  );
+}
