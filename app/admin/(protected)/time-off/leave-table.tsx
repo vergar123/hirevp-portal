@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Avatar } from "@/app/_components/avatar";
+import { TrashIcon } from "../icons";
 import { LeaveDialog } from "./leave-dialog";
 import { DecideForm } from "./decide-form";
 
@@ -56,7 +57,7 @@ export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boo
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map((r) => (
-            <tr key={r.id} className="align-top">
+            <tr key={r.id} className="group align-top">
               {showVp && (
                 <td className="px-5 py-4">
                   <Link href={`/admin/vps/${r.vpId}`} className="flex items-center gap-2 font-medium hover:text-blue-700">
@@ -100,7 +101,7 @@ export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boo
                   </div>
                 )}
                 <div className="mt-3">
-                  <LeaveDialog op="delete" requestId={r.id} vpId={r.vpId} buttonLabel="Delete" buttonClassName={`${BTN} border-red-300 bg-white text-red-700 hover:bg-red-50`} title="Delete this leave?" message={<>This removes <b>{r.type_name}</b> ({r.start_date === r.end_date ? fmt(r.start_date) : `${fmt(r.start_date)} - ${fmt(r.end_date)}`}) for the VP and the client, and gives back any credits it used. A record is kept for the admins.</>} confirmLabel="Delete leave" danger />
+                  <LeaveDialog op="delete" requestId={r.id} vpId={r.vpId} buttonLabel={<TrashIcon className="h-4 w-4" />} buttonTitle="Delete this leave" buttonClassName="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 opacity-0 transition hover:bg-red-50 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100" title="Delete this leave?" message={<>This removes <b>{r.type_name}</b> ({r.start_date === r.end_date ? fmt(r.start_date) : `${fmt(r.start_date)} - ${fmt(r.end_date)}`}) for the VP and the client, and gives back any credits it used. A record is kept for the admins.</>} confirmLabel="Delete leave" danger />
                 </div>
               </td>
               <td className="px-3 py-4 text-gray-600">{fmt(r.created_at)}</td>

@@ -2,50 +2,45 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { ComponentType } from "react";
+import { ArchiveIcon, BellIcon, BriefcaseIcon, BuildingIcon, CalendarIcon, DownloadIcon, ShieldIcon } from "./icons";
+
+type Icon = ComponentType<{ className?: string }>;
 
 // `ready: false` tabs are shown greyed out and cannot be clicked. Flip to true to switch a tab back on.
 // "Time off" is switched off on purpose for now (the page itself still exists at /admin/time-off).
-const NAV = [
-  { href: "/admin/vps", label: "Virtual Professionals", ready: true },
-  { href: "/admin/clients", label: "Clients", ready: true },
-  { href: "/admin/time-off", label: "Time off", ready: false },
-  { href: "/admin/export", label: "Export", ready: true },
-  { href: "/admin/admins", label: "Admins", ready: true },
-  { href: "/admin/archives", label: "Archives", ready: true },
+const NAV: { href: string; label: string; Icon: Icon; ready: boolean }[] = [
+  { href: "/admin/vps", label: "Virtual Professionals", Icon: BriefcaseIcon, ready: true },
+  { href: "/admin/clients", label: "Clients", Icon: BuildingIcon, ready: true },
+  { href: "/admin/time-off", label: "Time off", Icon: CalendarIcon, ready: false },
+  { href: "/admin/export", label: "Export", Icon: DownloadIcon, ready: true },
+  { href: "/admin/admins", label: "Admins", Icon: ShieldIcon, ready: true },
+  { href: "/admin/archives", label: "Archives", Icon: ArchiveIcon, ready: true },
 ];
+
+const BASE = "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition";
 
 export function AdminNav({ alertCount = 0 }: { alertCount?: number }) {
   const pathname = usePathname();
+  const tab = (active: boolean) => `${BASE} ${active ? "bg-blue-600 text-white shadow-sm" : "text-gray-700 hover:bg-blue-50 hover:text-blue-700"}`;
 
   return (
-    <nav className="flex items-center gap-1 text-sm">
-      {NAV.map((item) => {
-        if (!item.ready) {
+    <nav aria-label="Admin menu" className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 py-1 text-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {NAV.map(({ href, label, Icon, ready }) => {
+        if (!ready) {
           return (
-            <span
-              key={item.href}
-              aria-disabled="true"
-              title="Temporarily disabled"
-              className="flex cursor-not-allowed items-center gap-2 rounded-lg px-4 py-2 font-medium text-gray-400"
-            >
-              {item.label}
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] uppercase tracking-wide">
-                Off
-              </span>
+            <span key={href} aria-disabled="true" title="Temporarily disabled" className={`${BASE} cursor-not-allowed text-gray-500`}>
+              <Icon className="h-4 w-4" />
+              {label}
+              <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">Off</span>
             </span>
           );
         }
-        const active = pathname.startsWith(item.href);
+        const active = pathname.startsWith(href);
         return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={`rounded-lg px-4 py-2 font-medium transition ${
-              active ? "bg-blue-100 text-blue-700" : "text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-            }`}
-          >
-            {item.label}
+          <Link key={href} href={href} aria-current={active ? "page" : undefined} className={tab(active)}>
+            <Icon className="h-4 w-4" />
+            {label}
           </Link>
         );
       })}
@@ -53,12 +48,14 @@ export function AdminNav({ alertCount = 0 }: { alertCount?: number }) {
         href="/admin/notifications"
         aria-label={`Notifications${alertCount ? `, ${alertCount} need attention` : ""}`}
         aria-current={pathname.startsWith("/admin/notifications") ? "page" : undefined}
-        className={`ml-1 flex items-center gap-2 rounded-lg px-4 py-2 font-medium transition ${
-          pathname.startsWith("/admin/notifications") ? "bg-blue-100 text-blue-700" : "text-gray-700 hover:bg-blue-50 hover:text-blue-700"
-        }`}
+        className={tab(pathname.startsWith("/admin/notifications"))}
       >
+        <span className="relative">
+          <BellIcon className="h-4 w-4" />
+          {alertCount > 0 && <span aria-hidden="true" className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />}
+        </span>
         Notifications
-        {alertCount > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">{alertCount > 99 ? "99+" : alertCount}</span>}
+        {alertCount > 0 && <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white">{alertCount > 99 ? "99+" : alertCount}</span>}
       </Link>
     </nav>
   );

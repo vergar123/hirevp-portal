@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Avatar } from "@/app/_components/avatar";
+import { LiveSearch } from "@/app/_components/live-search";
 import { ArchiveDialog } from "@/app/admin/archive-dialog";
 import { loadArchives } from "@/lib/data";
 import { LoadError } from "../load-error";
@@ -37,11 +38,7 @@ export default async function ArchivesPage({ searchParams }: { searchParams: Pro
           <h1 className="text-2xl font-semibold tracking-tight">Archives</h1>
           <p className="text-sm text-gray-600">Archived VPs and clients are hidden everywhere else. Restore one to bring it (and its links) back.</p>
         </div>
-        <form action="/admin/archives" method="get" className="flex gap-2">
-          {kind !== "all" && <input type="hidden" name="kind" value={kind} />}
-          <input name="q" defaultValue={q} placeholder="Search archived VPs or clients" aria-label="Search archives" className="w-72 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-blue-500" />
-          <button type="submit" className="cursor-pointer rounded-lg border border-blue-600 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50">Search</button>
-        </form>
+        <LiveSearch path="/admin/archives" defaultValue={q} placeholder="Search archived VPs or clients" ariaLabel="Search archives" keep={kind !== "all" ? { kind } : {}} className="w-72" />
       </div>
 
       <nav className="flex gap-2" aria-label="Filter archives">

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 export function ConfirmDialog({
   buttonLabel,
   buttonClassName,
+  buttonTitle,
   title,
   message,
   confirmLabel,
@@ -18,6 +19,7 @@ export function ConfirmDialog({
 }: {
   buttonLabel: ReactNode;
   buttonClassName: string;
+  buttonTitle?: string; // tooltip + screen-reader name for an icon-only button
   title: string;
   message: ReactNode;
   confirmLabel: string;
@@ -53,7 +55,7 @@ export function ConfirmDialog({
 
   return (
     <>
-      <button type="button" onClick={() => { setError(null); ref.current?.showModal(); }} className={buttonClassName}>
+      <button type="button" title={buttonTitle} aria-label={buttonTitle} onClick={() => { setError(null); ref.current?.showModal(); }} className={buttonClassName}>
         {buttonLabel}
       </button>
       <dialog

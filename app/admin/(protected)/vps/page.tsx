@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
 import { Avatar } from "@/app/_components/avatar";
+import { LiveSearch } from "@/app/_components/live-search";
 import { loadAlerts, loadClients, loadVpDirectory, type AdminAlert, type VpWithStatus } from "@/lib/data";
 import { formatHHMM } from "@/lib/duration";
 import { clockLabel, type VpKind } from "@/lib/schedule";
@@ -231,22 +232,13 @@ export default async function VpsPage({
             <span aria-hidden="true" className="text-base leading-none">+</span>
             Add new VP
           </Link>
-          <form action="/admin/vps" method="get" className="flex gap-2">
-            {attention && <input type="hidden" name="attention" value="1" />}
-            <input
-              name="q"
-              defaultValue={q}
-              placeholder="Search VP or client"
-              aria-label="Search virtual professionals"
-              className="w-64 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-blue-500"
-            />
-            <button
-              type="submit"
-              className="cursor-pointer rounded-lg border border-blue-600 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50"
-            >
-              Search
-            </button>
-          </form>
+          <LiveSearch
+            path="/admin/vps"
+            defaultValue={q}
+            placeholder="Search VP or client"
+            ariaLabel="Search virtual professionals"
+            keep={{ ...(attention ? { attention: "1" } : {}), ...(sortKey !== "vp" ? { sort: sortKey } : {}), ...(dir !== "asc" ? { dir } : {}) }}
+          />
         </div>
       </div>
 

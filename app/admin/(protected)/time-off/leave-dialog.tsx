@@ -12,6 +12,7 @@ export function LeaveDialog({
   vpId,
   buttonLabel,
   buttonClassName,
+  buttonTitle,
   title,
   message,
   confirmLabel,
@@ -22,6 +23,7 @@ export function LeaveDialog({
   vpId: string;
   buttonLabel: ReactNode;
   buttonClassName: string;
+  buttonTitle?: string;
   title: string;
   message: ReactNode;
   confirmLabel: string;
@@ -31,6 +33,7 @@ export function LeaveDialog({
     <ConfirmDialog
       buttonLabel={buttonLabel}
       buttonClassName={buttonClassName}
+      buttonTitle={buttonTitle}
       title={title}
       message={message}
       confirmLabel={confirmLabel}

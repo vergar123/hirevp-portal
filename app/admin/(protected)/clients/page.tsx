@@ -4,14 +4,17 @@ import { loadClients, loadVpDirectory, type ClientRecord, type VpWithStatus } fr
 import { clockLabel } from "@/lib/schedule";
 import { chipFromStatus, type ChipTone } from "@/lib/vp-display";
 import { Avatar } from "@/app/_components/avatar";
+import { LiveSearch } from "@/app/_components/live-search";
 import { LoadError } from "../load-error";
 import { ClientModal } from "./client-modal";
 
 const PAGE_SIZE = 10;
+const MAX_VP_CHIPS = 3; // a client with more VPs shows the first three and a "+N" chip (hover to see the rest)
 type SortKey = "client" | "company";
 
 // Green = clocked in. Red = past their schedule and not clocked in.
 // Gray = clocked out, or not scheduled to clock in yet.
+const DOT: Record<ChipTone, string> = { working: "bg-green-600", break: "bg-amber-500", late: "bg-red-600", idle: "bg-gray-400" };
 const CHIP: Record<ChipTone, string> = {
   working: "bg-green-600 text-white",
   break: "bg-amber-500 text-white",
@@ -109,21 +112,13 @@ export default async function ClientsPage({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <form action="/admin/clients" method="get" className="flex gap-2">
-            <input
-              name="q"
-              defaultValue={q}
-              placeholder="Search client or company"
-              aria-label="Search clients"
-              className="w-64 rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm outline-none transition focus:ring-2 focus:ring-blue-500"
-            />
-            <button
-              type="submit"
-              className="cursor-pointer rounded-lg border border-blue-600 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50"
-            >
-              Search
-            </button>
-          </form>
+          <LiveSearch
+            path="/admin/clients"
+            defaultValue={q}
+            placeholder="Search client or company"
+            ariaLabel="Search clients"
+            keep={{ ...(sortKey !== "client" ? { sort: sortKey } : {}), ...(dir !== "asc" ? { dir } : {}) }}
+          />
           <Link
             href={buildHref(base, { new: "1" })}
             className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
@@ -206,26 +201,49 @@ export default async function ClientsPage({
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex min-w-0 flex-nowrap items-center gap-2">
                 {c.vps.length === 0 && (
                   <span className="rounded-lg bg-white px-3 py-2 text-sm text-gray-500 shadow-sm">
                     No VPs assigned
                   </span>
                 )}
-                {c.vps.map((link) => {
+                {c.vps.slice(0, MAX_VP_CHIPS).map((link) => {
                   const chip = chipFor(link, directory);
                   return (
                     <Link
                       key={link.id}
                       href={`/admin/vps/${link.id}`}
-                      title={`${chip.hint} (click to open profile)`}
-                      className={`relative z-10 block rounded-lg px-3 py-2 text-sm transition hover:shadow-md hover:brightness-95 ${CHIP[chip.tone]}`}
+                      title={`${chip.name}: ${chip.hint} (click to open profile)`}
+                      className={`relative z-10 block min-w-0 max-w-40 shrink rounded-lg px-3 py-2 text-sm transition hover:shadow-md hover:brightness-95 ${CHIP[chip.tone]}`}
                     >
-                      <div className="font-medium">{chip.name}</div>
-                      <div className="text-xs opacity-90">{chip.label}</div>
+                      <div className="truncate font-medium">{chip.name}</div>
+                      <div className="truncate text-xs opacity-90">{chip.label}</div>
                     </Link>
                   );
                 })}
+                {c.vps.length > MAX_VP_CHIPS && (
+                  <div className="group/more relative z-10 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`${c.vps.length - MAX_VP_CHIPS} more virtual professionals`}
+                      className="cursor-pointer rounded-lg bg-white px-3 py-2.5 text-sm font-semibold text-blue-700 shadow-sm ring-1 ring-blue-200 transition hover:bg-blue-50"
+                    >
+                      +{c.vps.length - MAX_VP_CHIPS}
+                    </button>
+                    <div className="invisible absolute right-0 top-full z-30 w-64 pt-1 opacity-0 transition group-hover/more:visible group-hover/more:opacity-100 group-focus-within/more:visible group-focus-within/more:opacity-100"><div className="rounded-xl bg-white p-2 shadow-xl ring-1 ring-slate-200">
+                      {c.vps.slice(MAX_VP_CHIPS).map((link) => {
+                        const chip = chipFor(link, directory);
+                        return (
+                          <Link key={link.id} href={`/admin/vps/${link.id}`} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-gray-800 transition hover:bg-blue-50">
+                            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[chip.tone]}`} />
+                            <span className="min-w-0 flex-1 truncate">{chip.name}</span>
+                            <span className="shrink-0 text-xs text-gray-600">{chip.label}</span>
+                          </Link>
+                        );
+                      })}
+                    </div></div>
+                  </div>
+                )}
               </div>
 
               <Link
