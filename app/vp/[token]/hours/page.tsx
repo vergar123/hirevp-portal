@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/app/_components/avatar";
@@ -105,6 +106,8 @@ export default async function VpHoursPage({
     loadSessions(token, from, new Date(now.getTime() + 86_400_000)),
     vpRpc<LeaveData>("vp_leave_overview", { p_token: token }),
   ]);
+  // every pending request counts (also types that do not use credits, e.g. Holiday Off)
+  const pendingDays = leave.requests.filter((r) => r.status === "pending").reduce((n, r) => n + Number(r.days), 0);
   const leaveDates = expandLeaveDates(leave.requests, schedule.workDays);
 
   const leavePay = expandLeavePay(leave.requests, schedule.workDays);
@@ -143,7 +146,7 @@ export default async function VpHoursPage({
         <Link href={`/vp/${token}`} aria-label="Back" className="rounded-full p-2 text-gray-600 transition hover:bg-slate-100">
           <ArrowLeftIcon className="h-5 w-5" />
         </Link>
-        <span className="mx-auto text-sm font-semibold tracking-wide text-blue-700">HireVP</span>
+        <Image src="/hirevp-logo.png" alt="HireVP" width={520} height={127} priority className="mx-auto h-7 w-auto" />
         <span className="w-9" />
       </header>
 
@@ -250,7 +253,7 @@ export default async function VpHoursPage({
                   ["Total", leave.total, "Your time-off credits, set by VP Care"],
                   ["Used", leave.used, "Approved days that use your credits (Vacation, Sick, Emergency)"],
                   ["Remaining", leave.remaining, "Total minus used"],
-                  ["Pending", leave.pending, "Days waiting for a decision"],
+                  ["Pending", pendingDays, "Days waiting for a decision"],
                 ].map(([label, value, hint]) => (
                   <div key={String(label)} title={String(hint)} className="rounded-xl bg-slate-50 py-4 text-center">
                     <div className="text-2xl font-semibold">{value}</div>

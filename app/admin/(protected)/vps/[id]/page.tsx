@@ -164,6 +164,8 @@ export default async function VpProfilePage({
   const rangeLabel = `${shortDate(viewStart)} - ${shortDate(addDaysKey(viewStart, 6))}`;
 
   const leave = profile.leave;
+  // every pending request counts here (also types that do not use credits, e.g. Holiday Off)
+  const pendingDays = leave.requests.filter((r) => r.status === "pending").reduce((n, r) => n + Number(r.days), 0);
   const editOpen = first(sp.edit) === "1";
   const token = profile.link?.encrypted ? decryptToken(profile.link.encrypted) : null;
   const linkUrl = token ? `${await appOrigin()}/vp/${token}` : null;
@@ -400,6 +402,14 @@ export default async function VpProfilePage({
                     </Link>
                   )}
                   <Link
+                    href={url({ cal: monthKeyOf(addDaysKey(viewStart, 3)) })}
+                    aria-label="Open the time log calendar"
+                    title="Time Log Calendar"
+                    className="mr-1 rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50 hover:text-blue-700"
+                  >
+                    <CalendarIcon className="h-5 w-5" />
+                  </Link>
+                  <Link
                     href={weekHref(addDaysKey(viewStart, -7))}
                     aria-label="Previous week"
                     className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50 hover:text-blue-700"
@@ -407,14 +417,6 @@ export default async function VpProfilePage({
                     <ChevronLeftIcon className="h-4 w-4" />
                   </Link>
                   <span className="min-w-32 text-center font-medium">{rangeLabel}</span>
-                  <Link
-                    href={url({ cal: monthKeyOf(addDaysKey(viewStart, 3)) })}
-                    aria-label="Open the time log calendar"
-                    title="Time Log Calendar"
-                    className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50 hover:text-blue-700"
-                  >
-                    <CalendarIcon className="h-5 w-5" />
-                  </Link>
                   <Link
                     href={weekHref(addDaysKey(viewStart, 7))}
                     aria-label="Next week"
@@ -505,7 +507,7 @@ export default async function VpProfilePage({
                   ["Total", leave.total],
                   ["Used", leave.used],
                   ["Remaining", leave.remaining],
-                  ["Pending", leave.pending],
+                  ["Pending", pendingDays],
                 ].map(([label, value]) => (
                   <div key={label} className="rounded-xl bg-slate-50 py-4 text-center">
                     <div className="text-2xl font-semibold">{value}</div>
