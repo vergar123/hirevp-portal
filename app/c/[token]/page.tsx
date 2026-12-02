@@ -37,7 +37,7 @@ export default async function ClientHomePage({ params }: { params: Promise<{ tok
 
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="flex min-h-56 items-center justify-center bg-gradient-to-br from-blue-600 to-slate-900 p-8">
+      <section className="flex min-h-56 items-center justify-center bg-gradient-to-br from-blue-600 to-slate-900 p-8 lg:sticky lg:top-0 lg:h-screen lg:self-start">
         <LiveClock nowMs={now.getTime()} />
       </section>
 
