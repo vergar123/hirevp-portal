@@ -17,6 +17,7 @@ export type ClientVp = {
   shift_start: string | null;
   shift_end: string | null;
   created_at: string;
+  employment_type?: "full_time" | "part_time";
   hired_on: string; // YYYY-MM-DD, when the VP started with THIS client
   open_session: { id: string; clock_in_at: string } | null;
   on_break: boolean;
@@ -40,6 +41,10 @@ export type ClientLeaveRequest = {
   decision_note: string | null;
   decided_by_name: string | null;
   created_at: string;
+  pay_kind: "paid" | "unpaid" | null;
+  pay_label: "PTO" | "UTO" | null;
+  pay_by_client: boolean; // Birthday: the client chooses Paid or Unpaid when approving
+  uses_credits: boolean;
   attachment_count: number;
 };
 
@@ -53,7 +58,7 @@ export const scheduleOfVp = (v: Pick<ClientVp, "timezone" | "work_days" | "shift
   shiftEnd: v.shift_end,
 });
 
-type SessionRow = { vp_id: string; id: string; clock_in_at: string; clock_out_at: string | null };
+type SessionRow = { vp_id: string; id: string; clock_in_at: string; clock_out_at: string | null; no_clock_out?: boolean };
 
 // Clock records of the client's VPs, grouped by VP. The database only returns hours worked for THIS client.
 export async function loadClientSessions(token: string, from: Date, to: Date): Promise<Map<string, Session[]>> {
@@ -61,7 +66,7 @@ export async function loadClientSessions(token: string, from: Date, to: Date): P
   const byVp = new Map<string, Session[]>();
   for (const r of rows) {
     const list = byVp.get(r.vp_id) ?? [];
-    list.push({ clockIn: new Date(r.clock_in_at), clockOut: r.clock_out_at ? new Date(r.clock_out_at) : null });
+    list.push({ clockIn: new Date(r.clock_in_at), clockOut: r.clock_out_at ? new Date(r.clock_out_at) : null, noClockOut: r.no_clock_out === true });
     byVp.set(r.vp_id, list);
   }
   return byVp;

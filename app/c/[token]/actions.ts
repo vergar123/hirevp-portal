@@ -15,14 +15,15 @@ type Decision = { id: string; vp_id: string; status: string; type_name: string; 
 
 // A client approves or denies a time-off request of one of their VPs. The link is the credential; the name is only
 // who clicked, and it is shown on the request ("Approved by Leigh Ojeda").
-export async function decideLeaveAsClientAction(token: string, requestId: string, approve: boolean, name: string, note: string): Promise<Result> {
+export async function decideLeaveAsClientAction(token: string, requestId: string, approve: boolean, name: string, note: string, payKind: string | null = null): Promise<Result> {
   if (!isPlausibleToken(token)) return { error: INVALID };
   if (!isUuid(requestId)) return { error: "Request not found." };
   const who = name.trim();
   if (!who || who.length > 100) return { error: "Please type your name (up to 100 characters)." };
   const text = note.trim().slice(0, 1000);
+  if (payKind !== null && payKind !== "paid" && payKind !== "unpaid") return { error: "Choose Paid or Unpaid." };
   try {
-    const d = await vpRpc<Decision>("client_decide_leave", { p_token: token, p_request_id: requestId, p_approve: approve === true, p_name: who, p_note: text });
+    const d = await vpRpc<Decision>("client_decide_leave", { p_token: token, p_request_id: requestId, p_approve: approve === true, p_name: who, p_note: text, p_pay_kind: payKind });
 
     // Tell the VP and VP Care. Best effort: a failed email never undoes the decision.
     try {

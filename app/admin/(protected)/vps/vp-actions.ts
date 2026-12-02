@@ -5,6 +5,7 @@ import { adminSession, dbMessage } from "@/lib/admin-auth";
 import { getStore, newImageKey, processImage } from "@/lib/files";
 import { normalizePhone } from "@/lib/phone";
 import { encryptToken, hashToken, newToken } from "@/lib/token";
+import { parseDateKey } from "@/lib/schedule";
 import { EMAIL_RE, isUuid, isValidTimeZone } from "@/lib/validation";
 
 export type VpSaveResult = { error: string | null; id?: string };
@@ -25,6 +26,9 @@ export async function saveVpAction(formData: FormData): Promise<VpSaveResult> {
   const shiftEnd = String(formData.get("shiftEnd") ?? "").trim();
   const workDays = [...new Set(formData.getAll("workDays").map(Number))].filter((n) => Number.isInteger(n) && n >= 1 && n <= 7).sort();
   const clientIds = [...new Set(formData.getAll("clientIds").map(String))];
+  const employmentType = String(formData.get("employmentType") ?? "full_time");
+  const hiredOn = String(formData.get("hiredOn") ?? "").trim();
+  const timeOffEnabled = formData.get("timeOffEnabled") !== "0";
   const photo = formData.get("photo");
   const removePhoto = formData.get("removePhoto") === "1";
 
@@ -34,6 +38,8 @@ export async function saveVpAction(formData: FormData): Promise<VpSaveResult> {
   if (!email || email.length > 254 || !EMAIL_RE.test(email)) return { error: "Enter a valid email address." };
   if (!isValidTimeZone(timezone)) return { error: "Choose the VP's time zone." };
   if (!STATUSES.includes(status)) return { error: "Choose a valid status." };
+  if (employmentType !== "full_time" && employmentType !== "part_time") return { error: "Choose full-time or part-time." };
+  if (hiredOn && (!/^\d{4}-\d{2}-\d{2}$/.test(hiredOn) || !parseDateKey(hiredOn))) return { error: "Enter a valid hire date." };
   if (!clientIds.every(isUuid)) return { error: "Invalid client selected." };
   if (Boolean(shiftStart) !== Boolean(shiftEnd)) return { error: "Set both the shift start and the shift end, or leave both empty." };
   if (shiftStart && (!TIME_RE.test(shiftStart) || !TIME_RE.test(shiftEnd))) return { error: "Enter the shift times like 21:00." };
@@ -60,6 +66,9 @@ export async function saveVpAction(formData: FormData): Promise<VpSaveResult> {
     p_shift_end: shiftEnd || null,
     p_status: status,
     p_client_ids: clientIds,
+    p_employment_type: employmentType,
+    p_hired_on: hiredOn || null,
+    p_time_off_enabled: timeOffEnabled,
   };
 
   let vpId = id;

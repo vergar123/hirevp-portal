@@ -24,7 +24,7 @@ export type VpSchedule = {
   shiftEnd: string | null;
 };
 
-export type Session = { clockIn: Date; clockOut: Date | null; clientId?: string | null };
+export type Session = { id?: string; clockIn: Date; clockOut: Date | null; clientId?: string | null; noClockOut?: boolean }; // noClockOut: closed by the system at the 24-hour cap
 
 export type VpKind = "overdue" | "late" | "ontime" | "soon" | "done" | "stale" | "unscheduled" | "leave";
 
@@ -51,8 +51,28 @@ export type DayLog = {
   live: boolean; // still clocked in right now
   noClockOut: boolean; // an entry with no (valid) clock-out
   leave: boolean; // approved time off on this day
+  leavePay: "PTO" | "UTO" | null; // PTO = paid time off, UTO = unpaid time off
   isToday: boolean;
 };
+
+// Approved time off, date -> "PTO" (paid) or "UTO" (unpaid). A birthday leave the client has not marked yet counts as PTO.
+export function expandLeavePay(
+  requests: { start_date: string; end_date: string; status: string; pay_kind?: string | null; pay_label?: string | null }[],
+  workDays: number[]
+): Map<string, "PTO" | "UTO"> {
+  const out = new Map<string, "PTO" | "UTO">();
+  for (const r of requests) {
+    if (r.status !== "approved") continue;
+    const label: "PTO" | "UTO" = r.pay_kind === "unpaid" || r.pay_label === "UTO" ? "UTO" : "PTO";
+    let key = r.start_date;
+    for (let i = 0; i < 70 && key <= r.end_date; i++) {
+      const iso = ((dayOfWeekKey(key) + 6) % 7) + 1;
+      if (workDays.includes(iso)) out.set(key, label);
+      key = addDaysKey(key, 1);
+    }
+  }
+  return out;
+}
 
 // Dates (YYYY-MM-DD) covered by APPROVED time off, counting only the days the VP is scheduled to work
 export function expandLeaveDates(
@@ -242,8 +262,9 @@ export function windowsAround(s: VpSchedule, now: Date, daysBack = 2, daysAhead 
 
 type Measured = { minutes: number; invalid: boolean };
 
-// A longer-than-12-hour entry (still open, or closed far too late) counts as "no clock-out recorded"
+// An entry longer than the cap (24 hours), or one the system closed at the cap, counts as "no clock-out recorded"
 function measure(s: Session, now: Date): Measured {
+  if (s.noClockOut) return { minutes: 0, invalid: true };
   const end = s.clockOut ?? now;
   const ms = end.getTime() - s.clockIn.getTime();
   if (ms > STALE_SESSION_HOURS * HOUR) return { minutes: 0, invalid: true };
@@ -394,8 +415,9 @@ export function buildWeekLog(args: {
   weekStart: string; // a Sunday, "YYYY-MM-DD"
   lowerBound: string; // no "absent" marks before this date
   leaveDates?: Set<string>; // approved time off (local dates)
+  leavePay?: Map<string, "PTO" | "UTO">; // PTO / UTO per leave date
 }): DayLog[] {
-  const { schedule, sessions, now, weekStart, lowerBound, leaveDates } = args;
+  const { schedule, sessions, now, weekStart, lowerBound, leaveDates, leavePay } = args;
   const tz = schedule.timezone;
   const today = localDateKey(now, tz);
   const windows: ShiftWindow[] = [];
@@ -431,7 +453,7 @@ export function buildWeekLog(args: {
 
     out.push({
       key, dow: dayOfWeekKey(key), day: Number(key.slice(8)), minutes, lateMinutes: late, live, noClockOut,
-      leave: Boolean(leaveDates?.has(key)), isToday: key === today,
+      leave: Boolean(leaveDates?.has(key)), leavePay: leavePay?.get(key) ?? (leaveDates?.has(key) ? "PTO" : null), isToday: key === today,
     });
   }
   return out;
@@ -452,7 +474,7 @@ export function sessionsForDay(schedule: VpSchedule, sessions: Session[], dateKe
   );
 }
 
-// Minutes worked in one session; a 12-hour-plus entry counts as "no clock-out recorded" (invalid)
+// Minutes worked in one session; an entry over the cap counts as "no clock-out recorded" (invalid)
 export function sessionMinutes(s: Session, now: Date): { minutes: number; invalid: boolean; open: boolean } {
   const m = measure(s, now);
   return { minutes: m.minutes, invalid: m.invalid, open: !s.clockOut && !m.invalid };

@@ -39,6 +39,10 @@ export type VpRecord = {
   timezone: string;
   schedule: VpSchedule;
   createdAt: string; // ISO
+  employmentType: "full_time" | "part_time";
+  hiredOn: string; // YYYY-MM-DD: drives the 3-month and 1-year time-off alerts
+  timeOffEnabled: boolean;
+  archivedAt: string | null;
   clients: ClientLink[];
 };
 
@@ -52,6 +56,7 @@ export type ClientRecord = {
   contact_phone: string | null;
   logoPath: string | null;
   status: string;
+  archivedAt?: string | null;
   vps: { id: string; full_name: string; status: string }[];
 };
 
@@ -70,10 +75,18 @@ export type LeaveRequestRow = {
   decided_by_name: string | null;
   decided_at: string | null;
   created_at: string;
+  pay_kind: "paid" | "unpaid" | null;
+  pay_label: "PTO" | "UTO" | null;
+  pay_by_client: boolean; // Birthday: the client chooses Paid / Unpaid when approving
+  uses_credits: boolean;
+  delete_requested_at: string | null;
+  delete_request_note: string | null;
   attachments: LeaveAttachment[];
 };
 export type LeaveOverview = {
   year: number;
+  enabled: boolean;
+  period_start: string | null;
   total: number;
   used: number;
   pending: number;
@@ -113,6 +126,7 @@ function toVpRecord(row: Raw): VpRecord {
   const links: ClientLink[] = [];
   for (const a of asArray(row.client_vp_assignments as Raw | Raw[] | null)) {
     for (const c of asArray(a.clients as Raw | Raw[] | null)) {
+      if (c.archived_at) continue; // archived clients disappear everywhere
       links.push({
         id: String(c.id),
         company_name: String(c.company_name),
@@ -136,6 +150,10 @@ function toVpRecord(row: Raw): VpRecord {
       shiftEnd: row.shift_end ? String(row.shift_end) : null,
     },
     createdAt: String(row.created_at),
+    employmentType: row.employment_type === "part_time" ? "part_time" : "full_time",
+    hiredOn: row.hired_on ? String(row.hired_on) : String(row.created_at).slice(0, 10),
+    timeOffEnabled: row.time_off_enabled !== false,
+    archivedAt: row.archived_at ? String(row.archived_at) : null,
     clients: links,
   };
 }
@@ -144,11 +162,12 @@ const toSession = (r: Raw): Session => ({
   clockIn: new Date(String(r.clock_in_at)),
   clockOut: r.clock_out_at ? new Date(String(r.clock_out_at)) : null,
   clientId: r.client_id ? String(r.client_id) : null,
+  noClockOut: r.no_clock_out === true,
 });
 
 const VP_COLUMNS =
-  "id, full_name, email, phone, photo_path, status, timezone, work_days, shift_start, shift_end, created_at, " +
-  "client_vp_assignments(started_at, ended_at, clients(id, company_name, contact_name))";
+  "id, full_name, email, phone, photo_path, status, timezone, work_days, shift_start, shift_end, created_at, employment_type, hired_on, time_off_enabled, archived_at, " +
+  "client_vp_assignments(started_at, ended_at, clients(id, company_name, contact_name, archived_at))";
 
 /* ------------------------------ VPs ------------------------------ */
 
@@ -161,6 +180,7 @@ export async function loadVpDirectory(now: Date): Promise<VpWithStatus[]> {
       .from("vps")
       .select(VP_COLUMNS)
       .eq("status", "active")
+      .is("archived_at", null)
       .is("client_vp_assignments.ended_at", null) // only current client links
       .order("full_name")
       .order("id")
@@ -171,7 +191,7 @@ export async function loadVpDirectory(now: Date): Promise<VpWithStatus[]> {
   const sessionRows = await fetchAll<Raw>((from, to) =>
     supabase
       .from("attendance_records")
-      .select("vp_id, clock_in_at, clock_out_at, client_id")
+      .select("vp_id, clock_in_at, clock_out_at, client_id, no_clock_out")
       .or(`clock_out_at.is.null,clock_in_at.gte.${since}`) // recent, plus anything still open
       .order("clock_in_at")
       .order("id")
@@ -249,6 +269,7 @@ export async function loadVpProfile(id: string, now: Date, requestedWeek: string
     .from("vps")
     .select(VP_COLUMNS)
     .eq("id", id)
+    .is("archived_at", null) // archived VPs only show on the Archives page
     .is("client_vp_assignments.ended_at", null)
     .maybeSingle();
   if (error) throw new DataError(error.message, error.code);
@@ -266,7 +287,7 @@ export async function loadVpProfile(id: string, now: Date, requestedWeek: string
   const rows = await fetchAll<Raw>((from, to) =>
     supabase
       .from("attendance_records")
-      .select("vp_id, clock_in_at, clock_out_at, client_id")
+      .select("vp_id, clock_in_at, clock_out_at, client_id, no_clock_out")
       .eq("vp_id", id)
       .or(`clock_out_at.is.null,clock_in_at.gte.${fromIso}`)
       .order("clock_in_at")
@@ -303,8 +324,9 @@ export async function loadClients(): Promise<ClientRecord[]> {
       .from("clients")
       .select(
         "id, company_name, contact_name, contact_email, contact_phone, logo_path, status, " +
-          "client_vp_assignments(ended_at, vps(id, full_name, status))"
+          "client_vp_assignments(ended_at, vps(id, full_name, status, archived_at))"
       )
+      .is("archived_at", null)
       .is("client_vp_assignments.ended_at", null)
       .order("company_name")
       .order("id")
@@ -315,7 +337,7 @@ export async function loadClients(): Promise<ClientRecord[]> {
     const vps: ClientRecord["vps"] = [];
     for (const a of asArray(r.client_vp_assignments as Raw | Raw[] | null)) {
       for (const v of asArray(a.vps as Raw | Raw[] | null)) {
-        vps.push({ id: String(v.id), full_name: String(v.full_name), status: String(v.status) });
+        if (!v.archived_at) vps.push({ id: String(v.id), full_name: String(v.full_name), status: String(v.status) });
       }
     }
     return {
@@ -335,7 +357,7 @@ export async function loadClients(): Promise<ClientRecord[]> {
 export async function loadVpOptions(): Promise<{ id: string; full_name: string }[]> {
   const supabase = await createClient();
   const rows = await fetchAll<Raw>((from, to) =>
-    supabase.from("vps").select("id, full_name").eq("status", "active").order("full_name").order("id").range(from, to) as unknown as Page<Raw>
+    supabase.from("vps").select("id, full_name").eq("status", "active").is("archived_at", null).order("full_name").order("id").range(from, to) as unknown as Page<Raw>
   );
   return rows.map((r) => ({ id: String(r.id), full_name: String(r.full_name) }));
 }
@@ -368,6 +390,7 @@ export async function loadClientProfile(id: string, now: Date, requestedWeek: st
     .from("clients")
     .select("id, company_name, contact_name, contact_email, contact_phone, logo_path, status")
     .eq("id", id)
+    .is("archived_at", null)
     .maybeSingle();
   if (error) throw new DataError(error.message, error.code);
   if (!c) return null;
@@ -390,6 +413,7 @@ export async function loadClientProfile(id: string, now: Date, requestedWeek: st
         .select(VP_COLUMNS)
         .in("id", vpIds)
         .eq("status", "active")
+        .is("archived_at", null)
         .is("client_vp_assignments.ended_at", null)
         .order("full_name")
         .order("id")
@@ -402,7 +426,7 @@ export async function loadClientProfile(id: string, now: Date, requestedWeek: st
     const sessionRows = await fetchAll<Raw>((from, to) =>
       supabase
         .from("attendance_records")
-        .select("vp_id, clock_in_at, clock_out_at, client_id")
+        .select("vp_id, clock_in_at, clock_out_at, client_id, no_clock_out")
         .in("vp_id", vpIds)
         .or(`client_id.eq.${id},client_id.is.null`) // hours for THIS client (or saved without one)
         .or(`clock_out_at.is.null,clock_in_at.gte.${fromIso}`)
@@ -478,21 +502,29 @@ export type LeaveBoardRow = {
   decided_by_name: string | null;
   decided_at: string | null;
   created_at: string;
+  pay_kind: "paid" | "unpaid" | null;
+  pay_by_client: boolean;
+  delete_requested_at: string | null;
+  delete_request_note: string | null;
   attachments: LeaveAttachment[];
 };
 
-// status = "pending" | "approved" | "denied" | "cancelled" | "all"
+// status = "pending" | "approved" | "denied" | "cancelled" | "delete_requested" | "all"
 export async function loadLeaveBoard(status: string): Promise<LeaveBoardRow[]> {
   const supabase = await createClient();
   let query = supabase
     .from("leave_requests")
     .select(
       "id, vp_id, start_date, end_date, days, status, note, decision_note, decided_by_name, decided_at, created_at, " +
-        "vps(full_name, photo_path), leave_types(name), leave_attachments(id, file_name, mime_type, size_bytes, storage_path)"
+        "pay_kind, delete_requested_at, delete_request_note, " +
+        "vps!inner(full_name, photo_path, archived_at), leave_types(name, pay_kind), leave_attachments(id, file_name, mime_type, size_bytes, storage_path)"
     )
+    .is("deleted_at", null)
+    .is("vps.archived_at", null)
     .order("created_at", { ascending: false })
     .limit(300);
   if (["pending", "approved", "denied", "cancelled"].includes(status)) query = query.eq("status", status);
+  if (status === "delete_requested") query = query.not("delete_requested_at", "is", null);
   const { data, error } = await query;
   if (error) throw new DataError(error.message, error.code);
   return ((data ?? []) as unknown as Raw[]).map((r) => {
@@ -513,6 +545,10 @@ export async function loadLeaveBoard(status: string): Promise<LeaveBoardRow[]> {
       decided_by_name: r.decided_by_name ? String(r.decided_by_name) : null,
       decided_at: r.decided_at ? String(r.decided_at) : null,
       created_at: String(r.created_at),
+      pay_kind: r.pay_kind === "paid" || r.pay_kind === "unpaid" ? r.pay_kind : null,
+      pay_by_client: type.pay_kind === "client_choice",
+      delete_requested_at: r.delete_requested_at ? String(r.delete_requested_at) : null,
+      delete_request_note: r.delete_request_note ? String(r.delete_request_note) : null,
       attachments: asArray(r.leave_attachments as Raw | Raw[] | null).map((a) => ({
         id: String(a.id),
         file_name: String(a.file_name),
@@ -531,4 +567,116 @@ export async function loadAdmins(): Promise<AdminRecord[]> {
   const { data, error } = await supabase.from("admin_profiles").select("id, full_name, email, role").order("created_at");
   if (error) throw new DataError(error.message, error.code);
   return (data ?? []).map((a) => ({ id: String(a.id), full_name: String(a.full_name), email: String(a.email), role: a.role === "super_admin" ? "super_admin" : "admin" }));
+}
+
+
+/* ------------------------------ Alerts (the bell), credit history, archives ------------------------------ */
+
+export type AdminAlert = {
+  kind: "delete_request" | "reset_due" | "credits_due";
+  vp_id: string;
+  vp_name: string;
+  request_id?: string;
+  title: string;
+  body: string;
+  when: string;
+};
+
+// What needs the admin's attention: delete requests, 1-year resets, 3-month credits. Computed live, so it is never stale.
+export async function loadAlerts(): Promise<AdminAlert[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_alerts");
+  if (error) throw new DataError(error.message, error.code);
+  return (data ?? []) as AdminAlert[];
+}
+
+export type CreditPeriod = {
+  id: string;
+  period_start: string;
+  period_end: string | null;
+  open: boolean;
+  closed_at: string | null;
+  closed_by_name: string | null;
+  reset_note: string | null;
+  total: number;
+  used: number;
+  pending: number;
+  entries: { id: string; days: number; reason: string | null; by: string | null; at: string }[];
+  requests: {
+    id: string; type_name: string; start_date: string; end_date: string; days: number; status: string;
+    pay_kind: string | null; uses_credits: boolean; deleted_at: string | null; deleted_by_name: string | null;
+  }[];
+};
+
+// Every credit period of one VP, newest first. Nothing is ever removed by a reset.
+export async function loadCreditHistory(vpId: string): Promise<CreditPeriod[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_credit_history", { p_vp_id: vpId });
+  if (error) throw new DataError(error.message, error.code);
+  return (data ?? []) as CreditPeriod[];
+}
+
+export type ArchivedItem = { kind: "vp" | "client"; id: string; name: string; sub: string | null; archivedAt: string };
+
+export async function loadArchives(): Promise<ArchivedItem[]> {
+  const supabase = await createClient();
+  const [vps, clients] = await Promise.all([
+    fetchAll<Raw>((from, to) => supabase.from("vps").select("id, full_name, email, archived_at").not("archived_at", "is", null).order("archived_at", { ascending: false }).order("id").range(from, to) as unknown as Page<Raw>),
+    fetchAll<Raw>((from, to) => supabase.from("clients").select("id, company_name, contact_name, archived_at").not("archived_at", "is", null).order("archived_at", { ascending: false }).order("id").range(from, to) as unknown as Page<Raw>),
+  ]);
+  return [
+    ...vps.map((v): ArchivedItem => ({ kind: "vp", id: String(v.id), name: String(v.full_name), sub: v.email ? String(v.email) : null, archivedAt: String(v.archived_at) })),
+    ...clients.map((c): ArchivedItem => ({ kind: "client", id: String(c.id), name: String(c.company_name), sub: c.contact_name ? String(c.contact_name) : null, archivedAt: String(c.archived_at) })),
+  ].sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
+}
+
+
+/* ------------------------------ Time entries (admin can correct them) ------------------------------ */
+
+export type TimeEntry = {
+  id: string;
+  clockIn: string; // ISO instants
+  clockOut: string | null;
+  clientId: string | null;
+  noClockOut: boolean;
+  addedByAdmin: boolean;
+  editedAt: string | null;
+  editedByName: string | null;
+  originalClockIn: string | null; // what the VP's own clock recorded, kept the first time an admin changed it
+  originalClockOut: string | null;
+  breaks: { startedAt: string; endedAt: string | null }[];
+};
+
+// Every clock-in record of one VP between two local dates (inclusive, in the VP's time zone), with their breaks
+export async function loadVpEntries(vpId: string, tz: string, fromKey: string, toKey: string): Promise<TimeEntry[]> {
+  const a = parseDateKey(fromKey);
+  const b = parseDateKey(addDaysKey(toKey, 1));
+  if (!a || !b) return [];
+  const supabase = await createClient();
+  const fromIso = zonedToInstant(a.y, a.m, a.d, 0, 0, tz).toISOString();
+  const toIso = zonedToInstant(b.y, b.m, b.d, 0, 0, tz).toISOString();
+  const rows = await fetchAll<Raw>((from, to) =>
+    supabase
+      .from("attendance_records")
+      .select("id, clock_in_at, clock_out_at, client_id, no_clock_out, added_by_admin, edited_at, edited_by_name, original_clock_in_at, original_clock_out_at, attendance_breaks(started_at, ended_at)")
+      .eq("vp_id", vpId)
+      .gte("clock_in_at", fromIso)
+      .lt("clock_in_at", toIso)
+      .order("clock_in_at")
+      .order("id")
+      .range(from, to) as unknown as Page<Raw>
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    clockIn: String(r.clock_in_at),
+    clockOut: r.clock_out_at ? String(r.clock_out_at) : null,
+    clientId: r.client_id ? String(r.client_id) : null,
+    noClockOut: r.no_clock_out === true,
+    addedByAdmin: r.added_by_admin === true,
+    editedAt: r.edited_at ? String(r.edited_at) : null,
+    editedByName: r.edited_by_name ? String(r.edited_by_name) : null,
+    originalClockIn: r.original_clock_in_at ? String(r.original_clock_in_at) : null,
+    originalClockOut: r.original_clock_out_at ? String(r.original_clock_out_at) : null,
+    breaks: asArray(r.attendance_breaks as Raw | Raw[] | null).map((b2) => ({ startedAt: String(b2.started_at), endedAt: b2.ended_at ? String(b2.ended_at) : null })),
+  }));
 }

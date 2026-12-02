@@ -8,6 +8,7 @@ const TABS = [
   ["approved", "Approved"],
   ["denied", "Denied"],
   ["cancelled", "Cancelled"],
+  ["delete_requested", "Delete requests"],
   ["all", "All"],
 ] as const;
 
@@ -22,10 +23,11 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
   } catch (error) {
     return <LoadError error={error} />;
   }
-  const count = (k: string) => (k === "all" ? all.length : all.filter((r) => r.status === k).length);
+  const isDel = (r: { delete_requested_at: string | null }) => r.delete_requested_at !== null;
+  const count = (k: string) => (k === "all" ? all.length : k === "delete_requested" ? all.filter(isDel).length : all.filter((r) => r.status === k).length);
   const rows: LeaveRowView[] = all
-    .filter((r) => status === "all" || r.status === status)
-    .map((r) => ({ id: r.id, vpId: r.vp_id, vpName: r.vp_name, vpPhoto: r.vp_photo, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date, days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, attachments: r.attachments }));
+    .filter((r) => status === "all" || (status === "delete_requested" ? isDel(r) : r.status === status))
+    .map((r) => ({ id: r.id, vpId: r.vp_id, vpName: r.vp_name, vpPhoto: r.vp_photo, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date, days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, pay_kind: r.pay_kind, pay_by_client: r.pay_by_client, delete_requested_at: r.delete_requested_at, delete_request_note: r.delete_request_note, attachments: r.attachments }));
 
   return (
     <div className="space-y-4">

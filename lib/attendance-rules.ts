@@ -9,8 +9,9 @@ export const ADMIN_TIMEZONE_LABEL = "Manila time";
 // Clocked in more than this many minutes after the shift start = late
 export const LATE_GRACE_MINUTES = 0;
 
-// A time entry longer than this counts as "no clock-out recorded"
-export const STALE_SESSION_HOURS = 12;
+// A time entry longer than this counts as "no clock-out recorded". The database closes such an entry at exactly
+// this many hours (and marks it) - keep it equal to the 24 hours in migration 6 (private.close_stale_sessions).
+export const STALE_SESSION_HOURS = 24;
 
 // Clocking in up to this long BEFORE the shift start still counts for that shift
 export const EARLY_CLOCK_IN_MINUTES = 180;

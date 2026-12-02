@@ -7,14 +7,16 @@ import { isUuid } from "@/lib/validation";
 
 type Result = { error: string | null };
 
-export async function decideLeaveAction(requestId: string, approve: boolean, note: string): Promise<Result> {
+export async function decideLeaveAction(requestId: string, approve: boolean, note: string, payKind: string | null = null): Promise<Result> {
   const admin = await adminSession();
   if (!admin) return { error: "Please sign in again." };
   if (!isUuid(requestId)) return { error: "Request not found." };
   const cleanNote = String(note ?? "").trim();
   if (cleanNote.length > 1000) return { error: "The note is too long (1000 characters at most)." };
 
-  const { data, error } = await admin.supabase.rpc("admin_decide_leave", { p_request_id: requestId, p_approve: approve, p_note: cleanNote || null });
+  if (payKind !== null && payKind !== "paid" && payKind !== "unpaid") return { error: "Choose Paid or Unpaid." };
+
+  const { data, error } = await admin.supabase.rpc("admin_decide_leave", { p_request_id: requestId, p_approve: approve, p_note: cleanNote || null, p_pay_kind: payKind });
   if (error) {
     console.error("decideLeaveAction failed:", error.code, error.message);
     return { error: error.code === "PT404" ? "This request was already decided, cancelled, or no longer exists." : dbMessage(error, "Could not save the decision.") };
@@ -67,4 +69,60 @@ export async function setAllowanceAction(vpId: string, year: number, total: numb
   if (error) return { error: dbMessage(error, "Could not save the allowance.") };
   revalidatePath(`/admin/vps/${vpId}`);
   return { error: null };
+}
+
+/* ------------------------------ delete a filed leave ------------------------------ */
+
+// The admin may delete any filed leave. The row is kept for the record (hidden everywhere else); the VP and clients are told.
+export async function deleteLeaveAction(requestId: string, vpId: string, note: string): Promise<Result> {
+  const admin = await adminSession();
+  if (!admin) return { error: "Please sign in again." };
+  if (!isUuid(requestId) || !isUuid(vpId)) return { error: "Request not found." };
+  const { error } = await admin.supabase.rpc("admin_delete_leave", { p_request_id: requestId, p_note: String(note ?? "").trim().slice(0, 300) || null });
+  if (error) return { error: error.code === "PT404" ? "This leave no longer exists." : dbMessage(error, "Could not delete the leave.") };
+  revalidateLeave(vpId);
+  return { error: null };
+}
+
+// Answer a VP's "Request to delete": approve = the leave is deleted, deny = it stays
+export async function resolveDeleteRequestAction(requestId: string, vpId: string, approve: boolean, note: string): Promise<Result> {
+  const admin = await adminSession();
+  if (!admin) return { error: "Please sign in again." };
+  if (!isUuid(requestId) || !isUuid(vpId)) return { error: "Request not found." };
+  const { error } = await admin.supabase.rpc("admin_resolve_delete_request", { p_request_id: requestId, p_approve: approve, p_note: String(note ?? "").trim().slice(0, 300) || null });
+  if (error) return { error: error.code === "PT404" ? "This delete request was already handled." : dbMessage(error, "Could not save your answer.") };
+  revalidateLeave(vpId);
+  return { error: null };
+}
+
+/* ------------------------------ credits ------------------------------ */
+
+export async function addCreditsAction(vpId: string, days: number, reason: string): Promise<Result> {
+  const admin = await adminSession();
+  if (!admin) return { error: "Please sign in again." };
+  if (!isUuid(vpId)) return { error: "VP not found." };
+  if (!Number.isInteger(days) || days === 0 || Math.abs(days) > 366) return { error: "Enter a whole number of days (not 0). Use a minus sign to take credits away." };
+  const { error } = await admin.supabase.rpc("admin_add_leave_credits", { p_vp_id: vpId, p_days: days, p_reason: String(reason ?? "").trim().slice(0, 300) || null });
+  if (error) return { error: dbMessage(error, "Could not save the credits.") };
+  revalidateLeave(vpId);
+  return { error: null };
+}
+
+// RESET: the current period (its credits and use) is closed and kept in the history; a new period starts at 0 credits
+export async function resetCreditsAction(vpId: string, note: string): Promise<Result> {
+  const admin = await adminSession();
+  if (!admin) return { error: "Please sign in again." };
+  if (!isUuid(vpId)) return { error: "VP not found." };
+  const { error } = await admin.supabase.rpc("admin_reset_leave_credits", { p_vp_id: vpId, p_note: String(note ?? "").trim().slice(0, 300) || null });
+  if (error) return { error: dbMessage(error, "Could not reset the time off.") };
+  revalidateLeave(vpId);
+  return { error: null };
+}
+
+function revalidateLeave(vpId: string) {
+  revalidatePath("/admin/time-off");
+  revalidatePath("/admin/notifications");
+  revalidatePath("/admin/vps");
+  revalidatePath(`/admin/vps/${vpId}`);
+  revalidatePath(`/admin/vps/${vpId}/credits`);
 }

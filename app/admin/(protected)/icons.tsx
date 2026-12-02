@@ -127,3 +127,15 @@ export const CameraIcon = ({ className }: IconProps) => (
     <circle cx="12" cy="13" r="3.5" />
   </Svg>
 );
+
+export const PencilIcon = ({ className }: IconProps) => (
+  <Svg className={className}>
+    <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" />
+    <path d="m13.5 6.5 4 4" />
+  </Svg>
+);
+export const TrashIcon = ({ className }: IconProps) => (
+  <Svg className={className}>
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+  </Svg>
+);

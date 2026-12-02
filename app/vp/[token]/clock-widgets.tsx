@@ -51,6 +51,7 @@ export function ClockControls({
   sinceLabel,
   onBreak,
   breakSinceLabel,
+  workingClientName,
 }: {
   token: string;
   clients: ClientChoice[];
@@ -58,6 +59,7 @@ export function ClockControls({
   sinceLabel: string;
   onBreak: boolean;
   breakSinceLabel: string;
+  workingClientName?: string | null; // the client chosen at clock-in (shown while clocked in)
 }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -78,15 +80,20 @@ export function ClockControls({
       {!clockedIn ? (
         <>
           {clients.length > 1 && (
-            <fieldset className="space-y-2">
-              <legend className="mb-1 text-center text-sm text-gray-600">Who are you working for?</legend>
-              {clients.map((c) => (
-                <label key={c.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm transition ${clientId === c.id ? "border-blue-600 bg-blue-50 font-medium text-blue-800" : "border-slate-200 bg-white text-gray-700 hover:border-blue-300"}`}>
-                  <input type="radio" name="client" value={c.id} checked={clientId === c.id} onChange={() => setClientId(c.id)} className="h-4 w-4 accent-blue-600" />
-                  {c.name}
-                </label>
-              ))}
-            </fieldset>
+            <label className="block space-y-1.5">
+              <span className="block text-center text-sm font-medium text-gray-700">Which client are you clocking in for?</span>
+              <select
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                aria-label="Client to clock in for"
+                className="w-full cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-3 text-base text-gray-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select a client...</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </label>
           )}
           <button
             type="button"
@@ -109,7 +116,7 @@ export function ClockControls({
               <CoffeeIcon className="h-5 w-5" />
               {onBreak ? "End Break" : "Take a Break"}
             </div>
-            {onBreak && <div className="text-xs opacity-90">On a break since {breakSinceLabel}</div>}
+            {onBreak && <div className="text-xs opacity-90">BREAK since {breakSinceLabel}</div>}
           </button>
           <button
             type="button"
@@ -118,7 +125,7 @@ export function ClockControls({
             className={`${big} bg-gradient-to-b from-red-500 to-red-600`}
           >
             <div className="text-lg font-semibold">Clock out</div>
-            <div className="text-xs font-medium opacity-90">Working since {sinceLabel}</div>
+            <div className="text-xs font-medium opacity-90">{workingClientName ? `${workingClientName} · ` : ""}Working since {sinceLabel}</div>
           </button>
         </>
       )}

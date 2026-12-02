@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
 import { Avatar } from "@/app/_components/avatar";
-import { loadClients, loadVpDirectory, type VpWithStatus } from "@/lib/data";
+import { loadAlerts, loadClients, loadVpDirectory, type AdminAlert, type VpWithStatus } from "@/lib/data";
 import { formatHHMM } from "@/lib/duration";
 import { clockLabel, type VpKind } from "@/lib/schedule";
 import { RANK, needsAttention, pillText } from "@/lib/vp-display";
@@ -17,6 +17,13 @@ import { VpModal } from "./vp-modal";
 
 const PAGE_SIZE = 10;
 type SortKey = "vp" | "status" | "hours";
+
+const BREAK_PILL = { box: "bg-amber-100 text-amber-900", dot: "bg-amber-500" };
+const ALERT_CHIP: Record<AdminAlert["kind"], string> = {
+  delete_request: "Delete request",
+  reset_due: "Reset time off",
+  credits_due: "Add credits",
+};
 
 const PILL: Record<VpKind, { box: string; dot: string }> = {
   overdue: { box: "bg-orange-100 text-orange-800", dot: "bg-orange-500" },
@@ -58,6 +65,14 @@ function StatusBlock({ row }: { row: VpWithStatus }) {
   const { live: d, clients } = row;
   const base = "flex min-w-0 flex-1 flex-col items-center justify-center px-3 text-center";
 
+  if ((d.kind === "ontime" || d.kind === "late") && d.onBreak) {
+    return (
+      <div className={`${base} bg-amber-500 text-white`}>
+        <span className="text-sm font-bold tracking-wide">BREAK</span>
+        {d.since && <span className="text-xs opacity-90">in since {d.since}</span>}
+      </div>
+    );
+  }
   if (d.kind === "ontime" || d.kind === "late") {
     const who = clients.length === 0 ? null : clientName(clients[0]) + (clients.length > 1 ? ` +${clients.length - 1}` : "");
     return (
@@ -123,8 +138,9 @@ export default async function VpsPage({
 
   const now = new Date();
   let allRows: VpWithStatus[];
+  let alerts: AdminAlert[] = [];
   try {
-    allRows = await loadVpDirectory(now);
+    [allRows, alerts] = await Promise.all([loadVpDirectory(now), loadAlerts()]);
   } catch (error) {
     return <LoadError error={error} />;
   }
@@ -141,6 +157,8 @@ export default async function VpsPage({
     }
   }
 
+  const alertsByVp = new Map<string, AdminAlert[]>();
+  for (const a of alerts) alertsByVp.set(a.vp_id, [...(alertsByVp.get(a.vp_id) ?? []), a]);
   const attentionCount = allRows.filter((r) => needsAttention(r.live.kind)).length;
   const needle = q.toLowerCase();
 
@@ -270,6 +288,9 @@ export default async function VpsPage({
           {rows.map((row) => {
             const d = row.live;
             const whatsapp = needsAttention(d.kind) ? followUpLink(row) : null;
+            const onBreak = Boolean(d.onBreak) && (d.kind === "ontime" || d.kind === "late");
+            const pill = onBreak ? BREAK_PILL : PILL[d.kind];
+            const rowAlerts = alertsByVp.get(row.id) ?? [];
 
             return (
               // No border: a soft tinted card that turns light blue (with a lift) on hover.
@@ -288,12 +309,25 @@ export default async function VpsPage({
                     >
                       {row.full_name}
                     </Link>
-                    <div
-                      title={pillText(d)}
-                      className={`relative z-10 inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${PILL[d.kind].box}`}
-                    >
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${PILL[d.kind].dot}`} />
-                      <span className="truncate">{pillText(d)}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div
+                        title={pillText(d)}
+                        className={`relative z-10 inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${pill.box}`}
+                      >
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${pill.dot}`} />
+                        <span className="truncate">{pillText(d)}</span>
+                      </div>
+                      <span
+                        title={row.employmentType === "part_time" ? "Part-time" : "Full-time"}
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.employmentType === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}
+                      >
+                        {row.employmentType === "part_time" ? "Part-time" : "Full-time"}
+                      </span>
+                      {rowAlerts.map((a) => (
+                        <span key={a.kind + (a.request_id ?? "")} title={a.title} className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800">
+                          {ALERT_CHIP[a.kind]}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -347,7 +381,7 @@ export default async function VpsPage({
                       </span>
                     )
                   ) : (
-                    <span className="text-gray-300">-</span>
+                    <span className="text-gray-400">-</span>
                   )}
                 </div>
               </div>

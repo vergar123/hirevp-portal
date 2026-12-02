@@ -40,6 +40,27 @@ export const markNotificationsReadAction = async (token: string): Promise<Result
 export const cancelLeaveAction = async (token: string, requestId: string): Promise<Result> =>
   run(token, () => vpRpc("vp_cancel_leave", { p_token: token, p_request_id: requestId }));
 
+// "Request to delete": the VP cannot delete an approved leave themselves; VP Care decides (the admin sees it in Notifications)
+export async function requestDeleteLeaveAction(token: string, requestId: string, note: string): Promise<Result> {
+  const cleanNote = String(note ?? "").trim().slice(0, 300);
+  const result = await run(token, () => vpRpc("vp_request_delete_leave", { p_token: token, p_request_id: requestId, p_note: cleanNote || null }));
+  if (result.error) return result;
+  try {
+    const overview = await vpRpc<VpOverview>("vp_overview", { p_token: token });
+    const origin = await appOrigin();
+    await sendEmail({
+      to: listFromEnv("LEAVE_NOTIFY_EMAILS"),
+      subject: `${overview.vp.full_name} asked to delete a filed leave`,
+      text: `${overview.vp.full_name} asked VP Care to delete a leave they filed.${cleanNote ? `\n\nTheir note: ${cleanNote}` : ""}\n\nAnswer it here: ${origin}/admin/notifications`,
+    });
+  } catch (e) {
+    console.error("Delete-request email failed:", e);
+  }
+  return result;
+}
+export const cancelDeleteRequestAction = async (token: string, requestId: string): Promise<Result> =>
+  run(token, () => vpRpc("vp_cancel_delete_request", { p_token: token, p_request_id: requestId }));
+
 /* ------------------------------ request time off ------------------------------ */
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

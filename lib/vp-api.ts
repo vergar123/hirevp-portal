@@ -27,6 +27,8 @@ export type VpOverview = {
     shift_start: string | null;
     shift_end: string | null;
     created_at: string;
+    employment_type?: "full_time" | "part_time";
+    time_off_enabled?: boolean;
   };
   clients: VpClient[];
   open_session: { id: string; clock_in_at: string; client_id: string | null } | null;
@@ -75,11 +77,11 @@ export const scheduleOf = (vp: VpOverview["vp"]): VpSchedule => ({
   shiftEnd: vp.shift_end,
 });
 
-export const toSessions = (rows: { clock_in_at: string; clock_out_at: string | null; client_id: string | null }[]): Session[] =>
-  rows.map((r) => ({ clockIn: new Date(r.clock_in_at), clockOut: r.clock_out_at ? new Date(r.clock_out_at) : null, clientId: r.client_id }));
+export const toSessions = (rows: { clock_in_at: string; clock_out_at: string | null; client_id: string | null; no_clock_out?: boolean }[]): Session[] =>
+  rows.map((r) => ({ clockIn: new Date(r.clock_in_at), clockOut: r.clock_out_at ? new Date(r.clock_out_at) : null, clientId: r.client_id, noClockOut: r.no_clock_out === true }));
 
 export async function loadSessions(token: string, from: Date, to: Date): Promise<Session[]> {
-  const rows = await vpRpc<{ clock_in_at: string; clock_out_at: string | null; client_id: string | null }[]>("vp_sessions", {
+  const rows = await vpRpc<{ clock_in_at: string; clock_out_at: string | null; client_id: string | null; no_clock_out?: boolean }[]>("vp_sessions", {
     p_token: token,
     p_from: from.toISOString(),
     p_to: to.toISOString(),

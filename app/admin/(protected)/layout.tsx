@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../actions";
+import { loadAlerts } from "@/lib/data";
 import { AdminNav } from "./admin-nav";
 
 export default async function ProtectedAdminLayout({
@@ -25,13 +26,21 @@ export default async function ProtectedAdminLayout({
     .maybeSingle();
   if (!profile) redirect("/admin/login");
 
+  // the bell: how many things need the admin (delete requests, 1-year resets, 3-month credits). A failure here never blocks the page.
+  let alertCount = 0;
+  try {
+    alertCount = (await loadAlerts()).length;
+  } catch (e) {
+    console.error("Could not load the admin alerts:", e);
+  }
+
   return (
     <div className="min-h-screen bg-white">
       <header className="border-b bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <div className="flex items-center gap-8">
             <span className="font-semibold text-blue-700">HireVP Admin</span>
-            <AdminNav />
+            <AdminNav alertCount={alertCount} />
           </div>
           <form action={logout} className="flex items-center gap-4 text-sm">
             <span>

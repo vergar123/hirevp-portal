@@ -3,16 +3,26 @@
 import { useState, useTransition } from "react";
 import { decideLeaveAction } from "./actions";
 
-export function DecideForm({ requestId }: { requestId: string }) {
+// payByClient = Birthday leave: Paid or Unpaid must be chosen to approve
+export function DecideForm({ requestId, payByClient = false }: { requestId: string; payByClient?: boolean }) {
   const [note, setNote] = useState("");
+  const [pay, setPay] = useState<"" | "paid" | "unpaid">("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const decide = (approve: boolean) => {
     setError(null);
-    start(async () => setError((await decideLeaveAction(requestId, approve, note)).error));
+    if (approve && payByClient && !pay) return setError("Choose Paid or Unpaid first.");
+    start(async () => setError((await decideLeaveAction(requestId, approve, note, approve && payByClient ? pay : null)).error));
   };
   return (
     <div className="space-y-2">
+      {payByClient && (
+        <select value={pay} onChange={(e) => setPay(e.target.value as "" | "paid" | "unpaid")} aria-label="Paid or unpaid (birthday leave)" className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">Birthday: Paid or Unpaid?</option>
+          <option value="paid">Paid (PTO)</option>
+          <option value="unpaid">Unpaid (UTO)</option>
+        </select>
+      )}
       <input
         value={note}
         onChange={(e) => setNote(e.target.value)}

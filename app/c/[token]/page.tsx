@@ -9,7 +9,7 @@ import { ClientBell, LocalTime } from "./widgets";
 // What the client reads under a VP's name. Wording is kind: a VP who is simply not in yet is not "late" here.
 function statusLine(s: ClientVpState): ReactNode {
   if (s.working) {
-    if (s.vp.on_break) return "On a break";
+    if (s.vp.on_break) return "BREAK";
     return s.vp.open_session ? <>Working since <LocalTime iso={s.vp.open_session.clock_in_at} /></> : "Working";
   }
   switch (s.status.kind) {
@@ -62,12 +62,13 @@ export default async function ClientHomePage({ params }: { params: Promise<{ tok
           {vps.map((s) => {
             const open = s.vp.open_session;
             return (
-              <article key={s.vp.id} className={`group relative rounded-2xl p-5 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg ${s.working ? "bg-green-500 text-white hover:bg-green-600" : "bg-white text-gray-800 ring-1 ring-slate-200 hover:bg-blue-50 hover:ring-blue-200"}`}>
+              <article key={s.vp.id} className={`group relative rounded-2xl p-5 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg ${s.working ? (s.vp.on_break ? "bg-amber-500 text-white hover:bg-amber-600" : "bg-green-500 text-white hover:bg-green-600") : "bg-white text-gray-800 ring-1 ring-slate-200 hover:bg-blue-50 hover:ring-blue-200"}`}>
                 <div className="flex items-start gap-4">
                   <Avatar name={s.vp.full_name} photoUrl={s.vp.photo_path ? `/c/${token}/photo/${s.vp.id}?v=${encodeURIComponent(s.vp.photo_path)}` : null} size="md" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h2 className="truncate text-base font-semibold">{s.vp.full_name}</h2>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.vp.employment_type === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{s.vp.employment_type === "part_time" ? "Part-time" : "Full-time"}</span>
                       {s.pendingRequests > 0 && (
                         <span title="Pending time off requests" className="flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1.5 text-xs font-semibold text-white">{s.pendingRequests}</span>
                       )}

@@ -58,8 +58,8 @@ export default async function VpClockPage({ params }: { params: Promise<{ token:
 
         <div className="mt-6 flex w-full flex-col items-center gap-3">
           {status.kind === "stale" && (
-            <p className="max-w-sm rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-800">
-              Your session from {status.since} was never clocked out. Clock out now, then clock in again.
+            <p className="max-w-sm rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
+              Your entry from {status.since} reached 24 hours with no clock-out, so it was closed and marked &quot;No clock-out&quot;. Clock in again to start a new one.
             </p>
           )}
           {status.kind === "leave" && !open && (
@@ -72,6 +72,7 @@ export default async function VpClockPage({ params }: { params: Promise<{ token:
             sinceLabel={openSince ? clockLabel(openSince, tz) : ""}
             onBreak={Boolean(overview.open_break)}
             breakSinceLabel={overview.open_break ? clockLabel(new Date(overview.open_break.started_at), tz) : ""}
+            workingClientName={open?.client_id ? (clients.find((c) => c.id === open.client_id) ? clientName(clients.find((c) => c.id === open.client_id)!) : null) : null}
           />
         </div>
 

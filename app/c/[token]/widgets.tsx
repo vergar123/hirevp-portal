@@ -61,7 +61,7 @@ export function ClientBell({
   );
 }
 
-export type PendingItem = { id: string; vpName: string; range: string; days: number; typeName: string; note: string | null };
+export type PendingItem = { id: string; vpName: string; range: string; days: number; typeName: string; note: string | null; payByClient?: boolean };
 
 const NAME_KEY = "hirevp-approver-name"; // remembered in this browser only, so a client types their name once
 
@@ -71,6 +71,7 @@ export function DecideBox({ token, items }: { token: string; items: PendingItem[
   const [approve, setApprove] = useState(true);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
+  const [pay, setPay] = useState<"" | "paid" | "unpaid">("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -90,11 +91,13 @@ export function DecideBox({ token, items }: { token: string; items: PendingItem[
     setApprove(wantsApprove);
     setError(null);
     setNote("");
+    setPay("");
   };
-  const confirm = (id: string) => {
+  const confirm = (id: string, payByClient: boolean) => {
     setError(null);
+    if (approve && payByClient && !pay) return setError("Please choose Paid or Unpaid for this birthday leave.");
     start(async () => {
-      const r = await decideLeaveAsClientAction(token, id, approve, name, note);
+      const r = await decideLeaveAsClientAction(token, id, approve, name, note, approve && payByClient ? pay : null);
       if (r.error) return setError(r.error);
       try {
         localStorage.setItem(NAME_KEY, name.trim());
@@ -132,6 +135,15 @@ export function DecideBox({ token, items }: { token: string; items: PendingItem[
             {openId === r.id && (
               <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
                 <div className="text-sm font-medium">{approve ? "Approve" : "Deny"} this request</div>
+                {approve && r.payByClient && (
+                  <fieldset className="rounded-xl bg-blue-50 p-3">
+                    <legend className="px-1 text-xs font-semibold text-blue-900">Birthday leave: will it be paid or unpaid?</legend>
+                    <div className="mt-1 flex gap-4 text-sm">
+                      <label className="flex cursor-pointer items-center gap-2"><input type="radio" name={`pay-${r.id}`} checked={pay === "paid"} onChange={() => setPay("paid")} className="h-4 w-4 accent-blue-600" /> Paid</label>
+                      <label className="flex cursor-pointer items-center gap-2"><input type="radio" name={`pay-${r.id}`} checked={pay === "unpaid"} onChange={() => setPay("unpaid")} className="h-4 w-4 accent-blue-600" /> Unpaid</label>
+                    </div>
+                  </fieldset>
+                )}
                 <div>
                   <label htmlFor={`name-${r.id}`} className="mb-1 block text-xs font-medium text-gray-600">Your name (shown on the request)</label>
                   <input id={`name-${r.id}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoComplete="name" className={field} />
@@ -145,7 +157,7 @@ export function DecideBox({ token, items }: { token: string; items: PendingItem[
                   <button
                     type="button"
                     disabled={pending || name.trim() === ""}
-                    onClick={() => confirm(r.id)}
+                    onClick={() => confirm(r.id, Boolean(r.payByClient))}
                     className={`cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${approve ? "bg-green-600 hover:bg-green-700" : "bg-red-600 hover:bg-red-700"}`}
                   >
                     {pending ? "Saving..." : `Confirm ${approve ? "approval" : "denial"}`}

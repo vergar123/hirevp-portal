@@ -21,8 +21,9 @@ export const RANK: Record<VpKind, number> = {
 
 // Text inside the colored pill under each VP's name
 export function pillText(d: VpStatus): string {
-  const text = basePillText(d);
-  return d.onBreak && (d.kind === "ontime" || d.kind === "late") ? `${text} · on break` : text;
+  // On a break the VP is NOT "working": the pill says BREAK (the break time is not counted in the hours)
+  if (d.onBreak && (d.kind === "ontime" || d.kind === "late")) return "BREAK";
+  return basePillText(d);
 }
 
 function basePillText(d: VpStatus): string {
@@ -46,18 +47,20 @@ function basePillText(d: VpStatus): string {
   }
 }
 
-export type ChipTone = "working" | "late" | "idle";
+export type ChipTone = "working" | "break" | "late" | "idle";
 
 // What the Clients tab shows for the same VP, so both tabs always agree
 export function chipFromStatus(d: VpStatus): { tone: ChipTone; label: string; hint: string } {
   const tz = ADMIN_TIMEZONE_LABEL;
   switch (d.kind) {
     case "ontime":
-      return { tone: "working", label: d.onBreak ? "On break" : "Working", hint: `In since ${d.since} · Shift ${d.window} (${tz})` };
+      return d.onBreak
+        ? { tone: "break", label: "BREAK", hint: `On a break · in since ${d.since} · Shift ${d.window} (${tz})` }
+        : { tone: "working", label: "Working", hint: `In since ${d.since} · Shift ${d.window} (${tz})` };
     case "late":
       return {
-        tone: "working",
-        label: d.onBreak ? "On break" : "Working",
+        tone: d.onBreak ? "break" : "working",
+        label: d.onBreak ? "BREAK" : "Working",
         hint: `In since ${d.since}, ${formatMinutes(d.lateMinutes ?? 0)} late · Shift ${d.window} (${tz})`,
       };
     case "overdue":

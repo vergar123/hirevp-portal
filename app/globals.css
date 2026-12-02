@@ -1,26 +1,29 @@
 @import "tailwindcss";
 
+/* Font: Aptos everywhere. Aptos is a Microsoft font (built into current Windows/Office/Edge). It is licensed, so it is NOT
+   bundled with the site: devices that have it show Aptos, the others fall back to the next font in this list. */
+@theme inline {
+  --font-sans: Aptos, "Aptos Display", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: Aptos, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; /* all text is Aptos, including code-like text */
+
+  /* Readability: the lightest greys are darkened so small text keeps a contrast of at least 4.5:1 on white */
+  --color-gray-400: #6b7280;
+  --color-gray-500: #4b5563;
+  --color-gray-600: #374151;
+}
+
 :root {
   --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --foreground: #111827;
+  color-scheme: light; /* the screens are designed on white; never switch to a half-dark mode */
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }

@@ -14,6 +14,7 @@ type SortKey = "client" | "company";
 // Gray = clocked out, or not scheduled to clock in yet.
 const CHIP: Record<ChipTone, string> = {
   working: "bg-green-600 text-white",
+  break: "bg-amber-500 text-white",
   late: "bg-red-600 text-white",
   idle: "bg-gray-200 text-gray-600",
 };

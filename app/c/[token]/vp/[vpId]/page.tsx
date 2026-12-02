@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/app/_components/avatar";
+import { DayPill } from "@/app/_components/day-pill";
 import { UrlDialog } from "@/app/_components/url-dialog";
 import {
   ArrowLeftIcon,
@@ -21,6 +22,7 @@ import {
   buildWeekLog,
   clockLabel,
   expandLeaveDates,
+  expandLeavePay,
   localDateKey,
   parseDateKey,
   sessionMinutes,
@@ -40,20 +42,6 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: "bg-gray-200 text-gray-600",
 };
 
-// The pill for one day: hours as HH:MM, "PTO" for approved time off, a flag for a missing clock-out
-function DayPill({ day }: { day: DayLog }) {
-  if (day.noClockOut) return <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-white" title="No clock-out was recorded for this day">No clock-out</span>;
-  if (day.minutes !== null && (day.minutes > 0 || day.live)) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold tabular-nums text-white">
-        {day.live ? <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> : <ClockIcon className="h-3.5 w-3.5" />}
-        {formatMinutesHHMM(day.minutes)}
-      </span>
-    );
-  }
-  if (day.leave) return <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">PTO</span>;
-  return <span className="text-gray-300">-</span>;
-}
 
 // "2026-10-07" -> "10/7/2026"
 const usDate = (isoDate: string) => {
@@ -100,7 +88,8 @@ export default async function ClientVpPage({
   })();
   const sessions = (await loadClientSessions(token, from, new Date(now.getTime() + 86_400_000))).get(vp.id) ?? [];
 
-  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates }; // no "absent" marks in the client's view
+  const leavePay = expandLeavePay(leave.requests, schedule.workDays);
+  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay }; // no "absent" marks in the client's view
   const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
   const thisWeekMinutes = weekTotalMinutes(viewStart === thisWeekStart ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart }));
 
@@ -126,7 +115,7 @@ export default async function ClientVpPage({
   const progress = leave.total > 0 ? Math.min(100, (leave.used / leave.total) * 100) : 0;
   const pendingItems = leave.requests
     .filter((r) => r.status === "pending")
-    .map((r) => ({ id: r.id, vpName: vp.full_name, range: rangeLabel(r.start_date, r.end_date), days: r.days, typeName: r.type_name, note: r.note }));
+    .map((r) => ({ id: r.id, vpName: vp.full_name, range: rangeLabel(r.start_date, r.end_date), days: r.days, typeName: r.type_name, note: r.note, payByClient: r.pay_by_client }));
 
   return (
     <div>
@@ -144,7 +133,10 @@ export default async function ClientVpPage({
           <section className={card}>
             <div className="flex items-center gap-4 p-6">
               <Avatar name={vp.full_name} photoUrl={photoUrl} size="lg" />
-              <h1 className="text-2xl font-semibold leading-tight">{vp.full_name}</h1>
+              <div className="min-w-0">
+                <h1 className="text-2xl font-semibold leading-tight">{vp.full_name}</h1>
+                <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${vp.employment_type === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{vp.employment_type === "part_time" ? "Part-time" : "Full-time"}</span>
+              </div>
             </div>
             <div className="space-y-3 border-t border-slate-100 px-6 py-4 text-sm text-gray-700">
               <div className="flex items-center gap-3"><MailIcon className="h-4 w-4 shrink-0 text-gray-400" /><span className="truncate">{vp.email}</span></div>
@@ -176,8 +168,8 @@ export default async function ClientVpPage({
           </section>
 
           {state.working ? (
-            <div className="flex flex-col items-center rounded-2xl bg-green-600 px-4 py-5 text-center text-white shadow-sm">
-              <span className="flex items-center gap-2 text-lg font-semibold"><span className="h-2.5 w-2.5 rounded-full bg-white" />{vp.on_break ? "On a break" : "Working"}</span>
+            <div className={`flex flex-col items-center rounded-2xl px-4 py-5 text-center text-white shadow-sm ${vp.on_break ? "bg-amber-500" : "bg-green-600"}`}>
+              <span className="flex items-center gap-2 text-lg font-semibold"><span className="h-2.5 w-2.5 rounded-full bg-white" />{vp.on_break ? "BREAK" : "Working"}</span>
               <span className="text-sm opacity-90">on {clientTitle}</span>
             </div>
           ) : (
@@ -224,7 +216,7 @@ export default async function ClientVpPage({
             <div className="border-t border-slate-100 p-5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
-                  ["Total", leave.total, "The VP's yearly time-off days, set by VP Care"],
+                  ["Total", leave.total, "The VP's time-off credits, set by VP Care"],
                   ["Used", leave.used, "Approved days this year"],
                   ["Remaining", leave.remaining, "Total minus used"],
                   ["Pending", leave.pending, "Days waiting for a decision"],
@@ -259,7 +251,7 @@ export default async function ClientVpPage({
                           )}
                           {r.attachment_count > 0 && <div className="mt-1 text-xs text-gray-400">{r.attachment_count} file{r.attachment_count > 1 ? "s" : ""} attached</div>}
                         </td>
-                        <td className="px-3 py-4"><span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span></td>
+                        <td className="px-3 py-4"><span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>{r.status === "approved" && r.pay_label && <span title={r.pay_label === "UTO" ? "Unpaid time off" : "Paid time off"} className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${r.pay_label === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{r.pay_label}</span>}</td>
                         <td className="px-3 py-4">{r.days}</td>
                         <td className="px-3 py-4"><span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</span></td>
                         <td className="px-3 py-4 text-gray-600">{dateLabel(localDateKey(new Date(r.created_at), tz))}</td>
@@ -292,7 +284,7 @@ export default async function ClientVpPage({
                     aria-label={dateLabel(key)}
                     className={`min-h-20 border-b border-r p-1.5 transition hover:bg-blue-50 ${selected === key ? "bg-blue-50 ring-2 ring-inset ring-blue-400" : ""}`}
                   >
-                    <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-300"}`}>{Number(key.slice(8))}</div>
+                    <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-400"}`}>{Number(key.slice(8))}</div>
                     {inMonth && <div className="mt-1"><DayPill day={d} /></div>}
                   </Link>
                 ))}
@@ -305,7 +297,7 @@ export default async function ClientVpPage({
               </div>
               <div>
                 <div className="mb-2 flex items-center gap-2 font-semibold"><ClockIcon className="h-4 w-4" />{selected ? dateLabel(selected) : "Pick a day"}</div>
-                {selected && leaveDates.has(selected) && dayEntries.length === 0 && <p className="text-green-700">Approved time off</p>}
+                {selected && leaveDates.has(selected) && dayEntries.length === 0 && <p className="font-medium text-emerald-800">Approved time off ({leavePay.get(selected) ?? "PTO"})</p>}
                 {selected && dayEntries.length === 0 && !leaveDates.has(selected) && <p className="text-gray-500">No time entries for this date</p>}
                 <ul className="space-y-2">
                   {dayEntries.map((s) => {

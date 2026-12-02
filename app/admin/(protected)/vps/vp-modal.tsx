@@ -19,6 +19,9 @@ export type VpModalInitial = {
   shiftStart: string; // "HH:MM"
   shiftEnd: string;
   status: string;
+  employmentType: "full_time" | "part_time";
+  hiredOn: string; // YYYY-MM-DD
+  timeOffEnabled: boolean;
   clientIds: string[];
   photoUrl: string | null;
 };
@@ -68,6 +71,9 @@ export function VpModal({
   const [shiftStart, setShiftStart] = useState(initial?.shiftStart ?? "");
   const [shiftEnd, setShiftEnd] = useState(initial?.shiftEnd ?? "");
   const [status, setStatus] = useState(initial?.status ?? "active");
+  const [employmentType, setEmploymentType] = useState<"full_time" | "part_time">(initial?.employmentType ?? "full_time");
+  const [hiredOn, setHiredOn] = useState(initial?.hiredOn ?? "");
+  const [timeOffEnabled, setTimeOffEnabled] = useState(initial?.timeOffEnabled ?? true);
   const [clientIds, setClientIds] = useState<string[]>(initial?.clientIds ?? []);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(initial?.photoUrl ?? null);
@@ -95,6 +101,9 @@ export function VpModal({
     data.set("status", status);
     data.set("shiftStart", shiftStart);
     data.set("shiftEnd", shiftEnd);
+    data.set("employmentType", employmentType);
+    data.set("hiredOn", hiredOn);
+    data.set("timeOffEnabled", timeOffEnabled ? "1" : "0");
     workDays.forEach((d) => data.append("workDays", String(d)));
     clientIds.forEach((c) => data.append("clientIds", c));
     if (photo) data.set("photo", photo);
@@ -155,6 +164,25 @@ export function VpModal({
             </select>
           </Labeled>
         </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Labeled label="Employment">
+            <select aria-label="Employment" value={employmentType} onChange={(e) => setEmploymentType(e.target.value as "full_time" | "part_time")} className={FIELD}>
+              <option value="full_time">Full-time</option>
+              <option value="part_time">Part-time</option>
+            </select>
+          </Labeled>
+          <Labeled label="Hire date" hint="Starts the 3-month (add time-off credits) and 1-year (reset) alerts. Empty = today.">
+            <input aria-label="Hire date" type="date" value={hiredOn} onChange={(e) => setHiredOn(e.target.value)} className={FIELD} />
+          </Labeled>
+        </div>
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-4 text-sm">
+          <input aria-label="Time off enabled" type="checkbox" checked={timeOffEnabled} onChange={(e) => setTimeOffEnabled(e.target.checked)} className="mt-1 h-4 w-4" />
+          <span>
+            <span className="block font-medium text-gray-700">Time off is turned on for this VP</span>
+            <span className="text-xs text-gray-500">Turn it off and this VP can no longer request time off from their dashboard (what they already filed stays).</span>
+          </span>
+        </label>
 
         <div className="rounded-xl border p-4">
           <div className="mb-3 text-sm font-medium text-gray-700">Schedule</div>

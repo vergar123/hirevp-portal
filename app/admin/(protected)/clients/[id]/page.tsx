@@ -5,7 +5,8 @@ import { appOrigin } from "@/lib/app-url";
 import { DAY_NAMES, first, shortDate } from "@/lib/date-labels";
 import { loadClientProfile, loadVpOptions } from "@/lib/data";
 import { formatMinutesHHMM } from "@/lib/duration";
-import { addDaysKey, buildWeekLog, parseDateKey, type DayLog } from "@/lib/schedule";
+import { addDaysKey, buildWeekLog, expandLeavePay, type DayLog } from "@/lib/schedule";
+import { ArchiveDialog } from "@/app/admin/archive-dialog";
 import { decryptToken } from "@/lib/token";
 import { isUuid } from "@/lib/validation";
 import { ArrowLeftIcon, BriefcaseIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DownloadIcon, MailIcon, PhoneIcon } from "../../icons";
@@ -57,7 +58,7 @@ export default async function ClientProfilePage({
 
   // one row per VP, seven days each (the days are each VP's own local days)
   const rows = vps.map((v) => {
-    const log = buildWeekLog({ schedule: v.vp.schedule, sessions: v.sessions, now, weekStart: viewStart, lowerBound: v.hiredOn, leaveDates: v.leaveDates });
+    const log = buildWeekLog({ schedule: v.vp.schedule, sessions: v.sessions, now, weekStart: viewStart, lowerBound: v.hiredOn, leaveDates: v.leaveDates, leavePay: expandLeavePay(v.leave.requests, v.vp.schedule.workDays) });
     return { v, log };
   });
   const weekLabel = `${shortDate(viewStart)} - ${shortDate(addDaysKey(viewStart, 6))}`;
@@ -68,7 +69,7 @@ export default async function ClientProfilePage({
       .filter((r) => r.status === "pending")
       .map((r) => ({
         id: r.id, vpId: v.vp.id, vpName: v.vp.full_name, vpPhoto: v.vp.photoPath, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date,
-        days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, attachments: r.attachments,
+        days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, pay_kind: r.pay_kind, pay_by_client: r.pay_by_client, uses_credits: r.uses_credits, delete_requested_at: r.delete_requested_at, delete_request_note: r.delete_request_note, attachments: r.attachments,
       }))
   );
 
@@ -113,16 +114,17 @@ export default async function ClientProfilePage({
               ) : (
                 vps.map((v) => {
                   const isWorking = v.live.kind === "ontime" || v.live.kind === "late";
+                  const onBreak = isWorking && Boolean(v.live.onBreak);
                   return (
                     <Link
                       key={v.vp.id}
                       href={`/admin/vps/${v.vp.id}`}
-                      className={`flex items-center gap-3 rounded-xl px-4 py-3 transition hover:brightness-95 ${isWorking ? "bg-green-500 text-white" : "bg-slate-50 hover:bg-blue-50"}`}
+                      className={`flex items-center gap-3 rounded-xl px-4 py-3 transition hover:brightness-95 ${onBreak ? "bg-amber-500 text-white" : isWorking ? "bg-green-500 text-white" : "bg-slate-50 hover:bg-blue-50"}`}
                     >
                       <Avatar name={v.vp.full_name} photoUrl={v.vp.photoPath ? `/admin/files/${v.vp.photoPath}` : null} size="sm" />
                       <div className="min-w-0">
                         <div className="truncate font-semibold">{v.vp.full_name}</div>
-                        {isWorking && <div className="flex items-center gap-1.5 text-xs"><span className="h-2 w-2 rounded-full bg-white" />{v.live.onBreak ? "On a break" : "Working on this client"}</div>}
+                        {isWorking && <div className="flex items-center gap-1.5 text-xs"><span className="h-2 w-2 rounded-full bg-white" />{onBreak ? "BREAK" : "Working on this client"}</div>}
                       </div>
                     </Link>
                   );
@@ -138,7 +140,17 @@ export default async function ClientProfilePage({
               {link && !linkUrl && (
                 <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">This link exists but its saved copy can&apos;t be read (it was created before encryption was set up, or the key changed). Use &quot;Replace link&quot; to make a new one.</p>
               )}
-              {link && <p className="text-xs text-gray-400">{link.lastUsedAt ? `Last opened ${shortDate(link.lastUsedAt.slice(0, 10))}` : "Not opened yet"}</p>}
+              <ArchiveDialog
+                kind="client"
+                id={id}
+                archived
+                buttonLabel="Archive this client"
+                buttonClassName="cursor-pointer rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50"
+                title={`Archive ${title}?`}
+                message="The client disappears from the lists, searches, VP pages and exports, and their dashboard link stops working. Nothing is deleted: restore them any time from Archives."
+                afterHref="/admin/clients"
+              />
+              {link && <p className="text-xs text-gray-500">{link.lastUsedAt ? `Last opened ${shortDate(link.lastUsedAt.slice(0, 10))}` : "Not opened yet"}</p>}
             </div>
           </section>
         </div>
@@ -198,14 +210,20 @@ export default async function ClientProfilePage({
                           const state = dayState(day, v.live.shiftMinutes);
                           return (
                             <td key={day.key} className="px-0.5 py-4">
-                              {day.minutes === null ? (
-                                day.leave ? <span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700">PTO</span> : <span className="text-gray-300">-</span>
-                              ) : (
-                                <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums text-white ${PILL_COLOR[state]}`}>
-                                  {day.live ? <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> : <ClockIcon className="h-3 w-3" />}
-                                  {formatMinutesHHMM(day.minutes)}
-                                </span>
-                              )}
+                              <div className="flex flex-col items-center gap-1">
+                                {day.minutes === null ? (
+                                  day.leavePay ? null : <span className="text-gray-400">-</span>
+                                ) : (
+                                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums text-white ${PILL_COLOR[state]}`}>
+                                    {day.live ? <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> : <ClockIcon className="h-3 w-3" />}
+                                    {formatMinutesHHMM(day.minutes)}
+                                  </span>
+                                )}
+                                {state === "noclockout" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-red-700">No clock-out</span>}
+                                {day.leavePay && (
+                                  <span title={day.leavePay === "UTO" ? "Unpaid time off" : "Paid time off"} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-none ${day.leavePay === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{day.leavePay}</span>
+                                )}
+                              </div>
                             </td>
                           );
                         })}

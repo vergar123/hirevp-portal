@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/app/_components/avatar";
+import { DayPill } from "@/app/_components/day-pill";
 import { UrlDialog } from "@/app/_components/url-dialog";
 import { formatMinutesHHMM } from "@/lib/duration";
 import {
@@ -8,6 +9,7 @@ import {
   buildWeekLog,
   clockLabel,
   expandLeaveDates,
+  expandLeavePay,
   localDateKey,
   parseDateKey,
   sessionMinutes,
@@ -29,6 +31,7 @@ import {
   PhoneIcon,
 } from "../../../admin/(protected)/icons";
 import { CancelLeaveButton } from "./cancel-button";
+import { RequestDeleteButton } from "./delete-request-button";
 import { RequestLeaveForm } from "./request-form";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -37,12 +40,14 @@ const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "Ju
 
 type LeaveData = {
   year: number;
+  enabled: boolean;
+  period_start: string | null;
   total: number;
   used: number;
   pending: number;
   remaining: number;
-  requests: { id: string; type_name: string; start_date: string; end_date: string; days: number; status: string; note: string | null; decision_note: string | null; decided_by_name: string | null; created_at: string; attachments: { id: string }[] }[];
-  types: { id: string; name: string; description: string | null }[];
+  requests: { id: string; type_name: string; start_date: string; end_date: string; days: number; status: string; note: string | null; decision_note: string | null; decided_by_name: string | null; created_at: string; pay_kind: "paid" | "unpaid" | null; pay_label: "PTO" | "UTO" | null; uses_credits: boolean; delete_requested_at: string | null; attachments: { id: string }[] }[];
+  types: { id: string; name: string; description: string | null; uses_credits: boolean; pay_kind: string }[];
 };
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
@@ -61,20 +66,6 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: "bg-gray-200 text-gray-600",
 };
 
-// The pill for one day. VPs see hours (HH:MM), "PTO" for approved time off, and a flag for a missing clock-out.
-function DayPill({ day }: { day: DayLog }) {
-  if (day.noClockOut) return <span className="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-white" title="No clock-out was recorded for this day">No clock-out</span>;
-  if (day.minutes !== null && (day.minutes > 0 || day.live)) {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold tabular-nums text-white">
-        {day.live ? <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> : <ClockIcon className="h-3.5 w-3.5" />}
-        {formatMinutesHHMM(day.minutes)}
-      </span>
-    );
-  }
-  if (day.leave) return <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">PTO</span>;
-  return <span className="text-gray-300">-</span>;
-}
 
 export default async function VpHoursPage({
   params,
@@ -116,7 +107,8 @@ export default async function VpHoursPage({
   ]);
   const leaveDates = expandLeaveDates(leave.requests, schedule.workDays);
 
-  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates }; // no "absent" marks for the VP's own view
+  const leavePay = expandLeavePay(leave.requests, schedule.workDays);
+  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay }; // no "absent" marks for the VP's own view
   const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
   const thisWeekMinutes = weekTotalMinutes(viewStart === thisWeekStart ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart }));
 
@@ -201,8 +193,8 @@ export default async function VpHoursPage({
           </section>
 
           {working ? (
-            <div className="flex flex-col items-center rounded-2xl bg-green-600 px-4 py-5 text-center text-white shadow-sm">
-              <span className="flex items-center gap-2 text-lg font-semibold"><span className="h-2.5 w-2.5 rounded-full bg-white" />{overview.open_break ? "On a break" : "Working"}</span>
+            <div className={`flex flex-col items-center rounded-2xl px-4 py-5 text-center text-white shadow-sm ${overview.open_break ? "bg-amber-500" : "bg-green-600"}`}>
+              <span className="flex items-center gap-2 text-lg font-semibold"><span className="h-2.5 w-2.5 rounded-full bg-white" />{overview.open_break ? "BREAK" : "Working"}</span>
               {workingClient && <span className="text-sm opacity-90">on {clientName(workingClient)}</span>}
             </div>
           ) : (
@@ -245,13 +237,18 @@ export default async function VpHoursPage({
           <section className={card}>
             <div className="flex items-center justify-between p-5">
               <h2 className="flex items-center gap-2 text-xl font-semibold">Time off <InfoIcon className="h-4 w-4 text-gray-400" /></h2>
-              <Link href={`${base}?request=1`} className="rounded-lg border-2 border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50">Request time off</Link>
+              {leave.enabled ? (
+                <Link href={`${base}?request=1`} className="rounded-lg border-2 border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50">Request time off</Link>
+              ) : (
+                <span className="rounded-lg bg-gray-200 px-4 py-2 text-sm font-medium text-gray-700">Time off is turned off</span>
+              )}
             </div>
+            {!leave.enabled && <p className="border-t border-slate-100 px-5 py-3 text-sm text-gray-700">Requesting time off is turned off for your account. Please contact VP Care.</p>}
             <div className="border-t border-slate-100 p-5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {[
-                  ["Total", leave.total, "Your yearly time-off days, set by VP Care"],
-                  ["Used", leave.used, "Approved days this year"],
+                  ["Total", leave.total, "Your time-off credits, set by VP Care"],
+                  ["Used", leave.used, "Approved days that use your credits (Vacation, Sick, Emergency)"],
                   ["Remaining", leave.remaining, "Total minus used"],
                   ["Pending", leave.pending, "Days waiting for a decision"],
                 ].map(([label, value, hint]) => (
@@ -284,11 +281,15 @@ export default async function VpHoursPage({
                           )}
                           {r.attachments.length > 0 && <div className="mt-1 text-xs text-gray-400">{r.attachments.length} file{r.attachments.length > 1 ? "s" : ""} attached</div>}
                         </td>
-                        <td className="px-3 py-4"><span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span></td>
+                        <td className="px-3 py-4">
+                          <span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>
+                          {r.status === "approved" && r.pay_label && <span title={r.pay_label === "UTO" ? "Unpaid time off" : "Paid time off"} className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${r.pay_label === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{r.pay_label}</span>}
+                        </td>
                         <td className="px-3 py-4">{r.days}</td>
                         <td className="px-3 py-4">
                           <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</span>
                           {r.status === "pending" && <div className="mt-2"><CancelLeaveButton token={token} requestId={r.id} /></div>}
+                          {r.status === "approved" && <div className="mt-2"><RequestDeleteButton token={token} requestId={r.id} requested={Boolean(r.delete_requested_at)} /></div>}
                         </td>
                         <td className="px-3 py-4 text-gray-600">{dateLabel(localDateKey(new Date(r.created_at), tz))}</td>
                       </tr>
@@ -320,7 +321,7 @@ export default async function VpHoursPage({
                     aria-label={`${dateLabel(key)}`}
                     className={`min-h-20 border-b border-r p-1.5 transition hover:bg-blue-50 ${selected === key ? "bg-blue-50 ring-2 ring-inset ring-blue-400" : ""}`}
                   >
-                    <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-300"}`}>{Number(key.slice(8))}</div>
+                    <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-400"}`}>{Number(key.slice(8))}</div>
                     {inMonth && <div className="mt-1"><DayPill day={d} /></div>}
                   </Link>
                 ))}
@@ -333,7 +334,7 @@ export default async function VpHoursPage({
               </div>
               <div>
                 <div className="mb-2 flex items-center gap-2 font-semibold"><ClockIcon className="h-4 w-4" />{selected ? dateLabel(selected) : "Pick a day"}</div>
-                {selected && leaveDates.has(selected) && dayEntries.length === 0 && <p className="text-green-700">Approved time off</p>}
+                {selected && leaveDates.has(selected) && dayEntries.length === 0 && <p className="font-medium text-emerald-800">Approved time off ({leavePay.get(selected) ?? "PTO"})</p>}
                 {selected && dayEntries.length === 0 && !leaveDates.has(selected) && <p className="text-gray-500">No time entries for this date</p>}
                 <ul className="space-y-2">
                   {dayEntries.map((s) => {

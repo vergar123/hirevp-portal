@@ -1,19 +1,23 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
-import { loadVpProfile } from "@/lib/data";
+import { loadAlerts, loadVpEntries, loadVpProfile, type TimeEntry } from "@/lib/data";
 import { formatMinutesHHMM } from "@/lib/duration";
 import {
   addDaysKey,
   buildWeekLog,
+  clockLabel,
+  expandLeavePay,
   parseDateKey,
+  sessionsForDay,
+  weekStartKey,
   weekTotalMinutes,
-  type DayLog,
+  type Session,
   type VpStatus,
 } from "@/lib/schedule";
 import { isUuid } from "@/lib/validation";
 import { needsAttention } from "@/lib/vp-display";
-import { formatMinutes, lateMessage, overdueMessage, staleMessage, whatsappUrl } from "@/lib/whatsapp";
+import { lateMessage, overdueMessage, staleMessage, whatsappUrl } from "@/lib/whatsapp";
 import {
   ArrowLeftIcon,
   BriefcaseIcon,
@@ -21,11 +25,12 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
-  CopyIcon,
   DownloadIcon,
-  ExternalLinkIcon,
   MailIcon,
+  PencilIcon,
   PhoneIcon,
+  PlusIcon,
+  CalendarIcon,
 } from "../../icons";
 import { LoadError } from "../../load-error";
 import { Avatar } from "@/app/_components/avatar";
@@ -34,6 +39,11 @@ import { appOrigin } from "@/lib/app-url";
 import { loadClients } from "@/lib/data";
 import { decryptToken } from "@/lib/token";
 import { getTimeZones } from "@/lib/validation";
+import { ArchiveDialog } from "@/app/admin/archive-dialog";
+import { CreditControls } from "./credit-controls";
+import { DayCell } from "./day-cell";
+import { EntriesForm } from "./entries-form";
+import { TimeCalendar } from "./time-calendar";
 import { AllowanceForm } from "../../time-off/allowance-form";
 import { LeaveTable, type LeaveRowView } from "../../time-off/leave-table";
 import { LinkControls } from "../link-controls";
@@ -44,31 +54,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 /* ==========================================================================
    TIME LOG RULES: the wording and colors live here
-   (the minutes rules, like the 12-hour limit, live in lib/attendance-rules.ts)
+   (the minutes rules, like the 24-hour limit, live in lib/attendance-rules.ts)
    ========================================================================== */
-
-type DayState = "ok" | "undertime" | "nohours" | "noclockout";
-
-// Undertime = a finished day with fewer minutes than the VP's own scheduled shift (8:00 for a standard shift)
-function dayState(day: DayLog, fullDayMinutes: number): DayState {
-  if (day.noClockOut) return "noclockout";
-  if (day.minutes === null || day.live) return "ok"; // a shift still in progress isn't judged yet
-  if (!(day.minutes > 0)) return "nohours"; // 00:00 = nothing logged
-  return day.minutes < fullDayMinutes ? "undertime" : "ok";
-}
-
-// 8 -> "8 mins", 1 -> "1 min", 75 -> "1h 15m"
-function lateLabel(minutes: number): string {
-  if (minutes >= 60) return formatMinutes(minutes);
-  return `${minutes} ${minutes === 1 ? "min" : "mins"}`;
-}
-
-const PILL_COLOR: Record<DayState, string> = {
-  ok: "bg-blue-600",
-  undertime: "bg-orange-500",
-  nohours: "bg-red-600",
-  noclockout: "bg-red-600",
-};
 
 // "2026-11-18" -> "Nov 18"
 function shortDate(key: string): string {
@@ -83,9 +70,6 @@ function usDate(isoDate: string): string {
 }
 
 // Buttons for features that come later: visible, but clearly not clickable yet
-const SOON =
-  "inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium opacity-60";
-
 function first(v: string | string[] | undefined): string {
   return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
 }
@@ -94,10 +78,10 @@ function StatusBanner({ d, clientLabel }: { d: VpStatus; clientLabel: string | n
   const base = "flex flex-col items-center justify-center rounded-2xl px-4 py-5 text-center text-white shadow-sm";
   if (d.kind === "ontime" || d.kind === "late") {
     return (
-      <div className={`${base} bg-green-600`}>
+      <div className={`${base} ${d.onBreak ? "bg-amber-500" : "bg-green-600"}`}>
         <span className="flex items-center gap-2 text-lg font-semibold">
           <span className="h-2.5 w-2.5 rounded-full bg-white" />
-          Working
+          {d.onBreak ? "BREAK" : "Working"}
         </span>
         <span className="text-sm opacity-90">{clientLabel ? `on ${clientLabel}` : "No client yet"}</span>
       </div>
@@ -142,8 +126,10 @@ export default async function VpProfilePage({
 
   const now = new Date();
   let profile;
+  let vpAlerts: Awaited<ReturnType<typeof loadAlerts>> = [];
   try {
-    profile = await loadVpProfile(id, now, first(sp.week));
+    [profile, vpAlerts] = await Promise.all([loadVpProfile(id, now, first(sp.week)), loadAlerts()]);
+    vpAlerts = vpAlerts.filter((a) => a.vp_id === id);
   } catch (error) {
     return <LoadError error={error} />;
   }
@@ -152,7 +138,8 @@ export default async function VpProfilePage({
   const { vp, sessions, live: d, lowerBound, viewStart, thisWeekStart } = profile;
   const viewingThisWeek = viewStart === thisWeekStart;
 
-  const logArgs = { schedule: vp.schedule, sessions, now, lowerBound };
+  const leavePay = expandLeavePay(profile.leave.requests, vp.schedule.workDays);
+  const logArgs = { schedule: vp.schedule, sessions, now, lowerBound, leaveDates: profile.leaveDates, leavePay };
   const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
   const thisWeekMinutes = weekTotalMinutes(
     viewingThisWeek ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart })
@@ -182,7 +169,7 @@ export default async function VpProfilePage({
   const allowanceOpen = first(sp.allowance) === "1";
   const token = profile.link?.encrypted ? decryptToken(profile.link.encrypted) : null;
   const linkUrl = token ? `${await appOrigin()}/vp/${token}` : null;
-  const leaveRows: LeaveRowView[] = leave.requests.map((r) => ({ id: r.id, vpId: vp.id, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date, days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, attachments: r.attachments }));
+  const leaveRows: LeaveRowView[] = leave.requests.map((r) => ({ id: r.id, vpId: vp.id, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date, days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, pay_kind: r.pay_kind, pay_by_client: r.pay_by_client, uses_credits: r.uses_credits, delete_requested_at: r.delete_requested_at, delete_request_note: r.delete_request_note, attachments: r.attachments }));
   let clientOptions: { id: string; name: string }[] = [];
   if (editOpen) {
     try {
@@ -194,6 +181,58 @@ export default async function VpProfilePage({
       return <LoadError error={error} />;
     }
   }
+
+  /* ---- time entries: the pencil (Edit Time Entries) and the Time Log Calendar are both driven by the URL ---- */
+  const validDay = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && parseDateKey(v) ? v : null);
+  const entriesDay = validDay(first(sp.entries));
+  const calMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(first(sp.cal)) ? first(sp.cal) : null;
+  const calSelected = validDay(first(sp.cday));
+  const url = (o: { cal?: string | null; cday?: string | null; entries?: string | null } = {}) => {
+    const q = new URLSearchParams();
+    if (!viewingThisWeek) q.set("week", viewStart);
+    if (o.cal) q.set("cal", o.cal);
+    if (o.cday) q.set("cday", o.cday);
+    if (o.entries) q.set("entries", o.entries);
+    const qs = q.toString();
+    return `/admin/vps/${id}${qs ? `?${qs}` : ""}`;
+  };
+  const monthKeyOf = (dayKey: string) => dayKey.slice(0, 7);
+  const shiftMonth = (month: string, by: number) => {
+    const [yy, mm] = month.split("-").map(Number);
+    const t = new Date(Date.UTC(yy, mm - 1 + by, 1));
+    return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}`;
+  };
+
+  let rangeFrom = addDaysKey(viewStart, -3);
+  let rangeTo = addDaysKey(viewStart, 10);
+  const gridStart = calMonth ? weekStartKey(`${calMonth}-01`) : null;
+  if (gridStart) {
+    rangeFrom = [rangeFrom, addDaysKey(gridStart, -3)].sort()[0];
+    rangeTo = [rangeTo, addDaysKey(gridStart, 45)].sort().reverse()[0];
+  }
+  if (entriesDay) {
+    rangeFrom = [rangeFrom, addDaysKey(entriesDay, -3)].sort()[0];
+    rangeTo = [rangeTo, addDaysKey(entriesDay, 3)].sort().reverse()[0];
+  }
+  let entries: TimeEntry[] = [];
+  try {
+    entries = await loadVpEntries(id, vp.timezone, rangeFrom, rangeTo);
+  } catch (error) {
+    return <LoadError error={error} />;
+  }
+  const entryById = new Map(entries.map((e) => [e.id, e]));
+  const entrySessions: Session[] = entries.map((e) => ({ id: e.id, clockIn: new Date(e.clockIn), clockOut: e.clockOut ? new Date(e.clockOut) : null, clientId: e.clientId, noClockOut: e.noClockOut }));
+  const entriesOnDay = (key: string): TimeEntry[] =>
+    sessionsForDay(vp.schedule, entrySessions, key).map((s) => entryById.get(s.id ?? "")).filter((e): e is TimeEntry => Boolean(e));
+  const clientNames: Record<string, string> = Object.fromEntries(vp.clients.map((c) => [c.id, c.company_name]));
+  const calWeeks = gridStart ? Array.from({ length: 6 }, (_, i) => buildWeekLog({ ...logArgs, sessions: entrySessions, weekStart: addDaysKey(gridStart, i * 7) })) : [];
+  const calEntries: Record<string, TimeEntry[]> = {};
+  for (const wk of calWeeks) for (const dd of wk) calEntries[dd.key] = entriesOnDay(dd.key);
+  const entriesCloseHref = calMonth ? url({ cal: calMonth, cday: entriesDay }) : url();
+  const dayTitle = (key: string) => {
+    const pp = parseDateKey(key);
+    return pp ? new Date(Date.UTC(pp.y, pp.m - 1, pp.d)).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : key;
+  };
 
   const card = "rounded-2xl bg-white shadow-md ring-1 ring-slate-100";
 
@@ -207,13 +246,30 @@ export default async function VpProfilePage({
         <ArrowLeftIcon className="h-5 w-5" />
       </Link>
 
+      {vpAlerts.length > 0 && (
+        <div className="space-y-2" role="region" aria-label="Needs your attention">
+          {vpAlerts.map((a) => (
+            <div key={a.kind + (a.request_id ?? "")} className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+              <span className="font-semibold">{a.title}</span>
+              <span className="text-red-800">{a.body}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
         {/* ------------------------------ left column ------------------------------ */}
         <div className="space-y-4">
           <section className={card}>
             <div className="flex items-center gap-4 p-6">
               <Avatar name={vp.full_name} photoUrl={vp.photoPath ? `/admin/files/${vp.photoPath}` : null} size="lg" />
-              <h1 className="text-2xl font-semibold leading-tight">{vp.full_name}</h1>
+              <div className="min-w-0">
+                <h1 className="text-2xl font-semibold leading-tight">{vp.full_name}</h1>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${vp.employmentType === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{vp.employmentType === "part_time" ? "Part-time" : "Full-time"}</span>
+                  {!vp.timeOffEnabled && <span className="rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-semibold text-gray-700">Time off turned off</span>}
+                </div>
+              </div>
             </div>
 
             <div className="space-y-3 border-t border-slate-100 px-6 py-4 text-sm text-gray-700">
@@ -228,6 +284,10 @@ export default async function VpProfilePage({
               <div className="flex items-center gap-3">
                 <ClockIcon className="h-4 w-4 shrink-0 text-gray-400" />
                 <span>{d.window ? `Shift ${d.window} (${ADMIN_TIMEZONE_LABEL})` : "No shift set"}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <BriefcaseIcon className="h-4 w-4 shrink-0 text-gray-400" />
+                <span>Hired {usDate(vp.hiredOn)}</span>
               </div>
             </div>
 
@@ -273,6 +333,18 @@ export default async function VpProfilePage({
               <div className="min-w-0 flex-1">
                 <LinkControls vpId={id} url={linkUrl} />
               </div>
+            </div>
+            <div className="border-t border-slate-100 px-6 py-4">
+              <ArchiveDialog
+                kind="vp"
+                id={id}
+                archived
+                buttonLabel="Archive this VP"
+                buttonClassName="cursor-pointer rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 transition hover:bg-red-50"
+                title={`Archive ${vp.full_name}?`}
+                message="The VP disappears from the lists, searches, client pages and exports, and their dashboard link stops working. Nothing is deleted: restore them any time from Archives."
+                afterHref="/admin/vps"
+              />
             </div>
             {profile.link && !linkUrl && (
               <p className="px-6 pb-4 text-xs text-amber-700">The saved link can&apos;t be read (the encryption key changed). Use &quot;Replace link&quot; to make a new one.</p>
@@ -338,6 +410,14 @@ export default async function VpProfilePage({
                   </Link>
                   <span className="min-w-32 text-center font-medium">{rangeLabel}</span>
                   <Link
+                    href={url({ cal: monthKeyOf(addDaysKey(viewStart, 3)) })}
+                    aria-label="Open the time log calendar"
+                    title="Time Log Calendar"
+                    className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50 hover:text-blue-700"
+                  >
+                    <CalendarIcon className="h-5 w-5" />
+                  </Link>
+                  <Link
                     href={weekHref(addDaysKey(viewStart, 7))}
                     aria-label="Next week"
                     className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50 hover:text-blue-700"
@@ -365,61 +445,36 @@ export default async function VpProfilePage({
               </div>
               <div className="grid grid-cols-7 text-center">
                 {log.map((day) => {
-                  const state = dayState(day, fullDay);
-                  const short = day.minutes !== null ? fullDay - day.minutes : 0;
-                  const title =
-                    state === "undertime"
-                      ? `Undertime: ${formatMinutesHHMM(short)} short of a full ${formatMinutesHHMM(fullDay)} day`
-                      : state === "nohours"
-                        ? "No hours logged"
-                        : state === "noclockout"
-                          ? "An entry with no clock-out recorded (over 12 hours counts as none)"
-                          : undefined;
+                  const canEdit = day.key <= profile.today; // nothing to correct in the future
+                  const dayEntries = canEdit ? entriesOnDay(day.key) : [];
+                  const fmt = (iso: string) => clockLabel(new Date(iso), vp.timezone);
                   return (
-                    <div key={day.key} className="flex flex-col items-center justify-center gap-1 px-1 py-4">
-                      {day.minutes === null ? (
-                        <span className="text-gray-300">-</span>
-                      ) : (
+                    <div key={day.key} className="group relative flex flex-col items-center justify-center gap-1 px-1 py-4">
+                      <DayCell day={day} fullDay={fullDay} />
+                      {canEdit && (
                         <>
-                          <span
-                            title={title}
-                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold tabular-nums text-white ${PILL_COLOR[state]}`}
-                          >
-                            {day.live ? (
-                              <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-                            ) : (
-                              <ClockIcon className="h-3.5 w-3.5" />
-                            )}
-                            {formatMinutesHHMM(day.minutes)}
+                          <Link
+                            href={url({ entries: day.key })}
+                            aria-label={`${dayEntries.length ? "Edit" : "Add"} time entries for ${shortDate(day.key)}`}
+                            className="absolute inset-0 z-10 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
+                          />
+                          <span className="pointer-events-none absolute right-1.5 top-1.5 z-20 hidden rounded-md bg-white p-1 text-blue-700 shadow ring-1 ring-slate-200 group-hover:block group-focus-within:block">
+                            {dayEntries.length ? <PencilIcon className="h-3.5 w-3.5" /> : <PlusIcon className="h-3.5 w-3.5" />}
                           </span>
-                          {day.live && (
-                            <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-green-700">
-                              Working
-                            </span>
-                          )}
-                          {state === "undertime" && (
-                            <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-orange-700">
-                              Undertime
-                            </span>
-                          )}
-                          {state === "nohours" && (
-                            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-red-700">
-                              No hours
-                            </span>
-                          )}
-                          {state === "noclockout" && (
-                            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-red-700">
-                              No clock-out
-                            </span>
-                          )}
-                          {day.lateMinutes > 0 && (
-                            <span
-                              title={`Clocked in ${lateLabel(day.lateMinutes)} late`}
-                              className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-red-700"
-                            >
-                              Late {lateLabel(day.lateMinutes)}
-                            </span>
-                          )}
+                          <div className="pointer-events-none absolute left-1/2 top-full z-30 mt-1 hidden w-52 -translate-x-1/2 rounded-lg bg-white p-3 text-left text-xs shadow-xl ring-1 ring-slate-200 group-hover:block">
+                            {dayEntries.length === 0 ? (
+                              <div className="text-gray-700">No entries. Click to add the hours.</div>
+                            ) : (
+                              dayEntries.map((e) => (
+                                <div key={e.id} className="mb-1 last:mb-0">
+                                  <div className="font-semibold tabular-nums text-gray-900">{fmt(e.clockIn)} - {e.clockOut ? fmt(e.clockOut) : "working"}</div>
+                                  {e.breaks.length > 0 && <div className="text-amber-700">{e.breaks.length} break{e.breaks.length > 1 ? "s" : ""}</div>}
+                                  {e.editedAt && <div className="text-purple-700">{e.addedByAdmin ? "Added" : "Edited"}{e.editedByName ? ` by ${e.editedByName}` : ""}</div>}
+                                </div>
+                              ))
+                            )}
+                            <div className="mt-1 text-gray-600">Click to edit entry</div>
+                          </div>
                         </>
                       )}
                     </div>
@@ -428,20 +483,29 @@ export default async function VpProfilePage({
               </div>
               <p className="border-t border-slate-100 px-5 py-3 text-xs text-gray-500">
                 Orange = under {formatMinutesHHMM(fullDay)} (undertime) · Red = no hours or no clock-out · Late =
-                clocked in after the shift start · Working = still clocked in
+                clocked in after the shift start · Working = still clocked in · BREAK time is not counted · PTO = paid time off · UTO = unpaid time off
               </p>
             </div>
           </section>
 
           <section className={card}>
             <div className="flex items-center justify-between p-5">
-              <h2 className="text-xl font-semibold">Time off <span className="text-sm font-normal text-gray-500">{leave.year}</span></h2>
-              <Link
-                href={`/admin/vps/${id}?allowance=1`}
-                className="inline-flex items-center justify-center rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50"
-              >
-                Adjust time off
-              </Link>
+              <h2 className="text-xl font-semibold">Time off <span className="text-sm font-normal text-gray-500">since {usDate(leave.period_start ?? vp.hiredOn)}</span></h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <CreditControls vpId={id} vpName={vp.full_name} total={leave.total} used={leave.used} />
+                <Link
+                  href={`/admin/vps/${id}?allowance=1`}
+                  className="inline-flex items-center justify-center rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50"
+                >
+                  Set total
+                </Link>
+                <Link
+                  href={`/admin/vps/${id}/credits`}
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-slate-50"
+                >
+                  Credits history
+                </Link>
+              </div>
             </div>
             <div className="border-t border-slate-100 p-5">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -488,12 +552,51 @@ export default async function VpProfilePage({
             shiftStart: (vp.schedule.shiftStart ?? "").slice(0, 5),
             shiftEnd: (vp.schedule.shiftEnd ?? "").slice(0, 5),
             status: vp.status,
+            employmentType: vp.employmentType,
+            hiredOn: vp.hiredOn,
+            timeOffEnabled: vp.timeOffEnabled,
             clientIds: vp.clients.map((c) => c.id),
             photoUrl: vp.photoPath ? `/admin/files/${vp.photoPath}` : null,
           }}
         />
       )}
-      <UrlDialog open={allowanceOpen} closeHref={`/admin/vps/${id}`} title="Adjust time off">
+      <UrlDialog open={calMonth !== null && !entriesDay} closeHref={url()} title="Time Log Calendar" maxWidth="max-w-5xl">
+        {calMonth !== null && !entriesDay && (
+          <TimeCalendar
+            month={calMonth}
+            weeks={calWeeks}
+            fullDay={fullDay}
+            selected={calSelected ?? (monthKeyOf(profile.today) === calMonth ? profile.today : `${calMonth}-01`)}
+            entriesByDay={calEntries}
+            clientNames={clientNames}
+            tz={vp.timezone}
+            today={profile.today}
+            hrefs={{
+              prev: url({ cal: shiftMonth(calMonth, -1) }),
+              next: url({ cal: shiftMonth(calMonth, 1) }),
+              thisMonth: url({ cal: monthKeyOf(profile.today) }),
+              day: (key) => url({ cal: calMonth, cday: key }),
+              edit: (key) => url({ cal: calMonth, cday: key, entries: key }),
+            }}
+          />
+        )}
+      </UrlDialog>
+      <UrlDialog open={entriesDay !== null && entriesDay <= profile.today} closeHref={entriesCloseHref} title={entriesDay ? `Edit Time Entries - ${dayTitle(entriesDay)}` : "Edit Time Entries"} maxWidth="max-w-2xl">
+        {entriesDay !== null && entriesDay <= profile.today && (
+          <EntriesForm
+            key={entriesDay}
+            vpId={id}
+            tz={vp.timezone}
+            dayKey={entriesDay}
+            entries={entriesOnDay(entriesDay)}
+            clients={vp.clients.map((c) => ({ id: c.id, name: c.company_name }))}
+            defaultIn={(vp.schedule.shiftStart ?? "09:00").slice(0, 5)}
+            defaultOut={(vp.schedule.shiftEnd ?? "17:00").slice(0, 5)}
+            closeHref={entriesCloseHref}
+          />
+        )}
+      </UrlDialog>
+      <UrlDialog open={allowanceOpen} closeHref={`/admin/vps/${id}`} title="Set the time-off total">
         {allowanceOpen && <AllowanceForm vpId={id} year={leave.year} total={leave.total} closeHref={`/admin/vps/${id}`} />}
       </UrlDialog>
     </div>

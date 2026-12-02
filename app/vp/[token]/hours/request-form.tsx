@@ -4,7 +4,7 @@ import { startTransition, useActionState, useRef, useState } from "react";
 import { CalendarIcon, InfoIcon, UploadIcon } from "../../../admin/(protected)/icons";
 import { requestLeaveAction, type Result } from "../actions";
 
-type LeaveType = { id: string; name: string; description: string | null };
+type LeaveType = { id: string; name: string; description: string | null; uses_credits?: boolean; pay_kind?: string };
 
 export function RequestLeaveForm({ token, types, minDate }: { token: string; types: LeaveType[]; minDate: string }) {
   const [state, action, pending] = useActionState<Result, FormData>(requestLeaveAction.bind(null, token), { error: null });

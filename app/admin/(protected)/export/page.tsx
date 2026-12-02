@@ -11,8 +11,8 @@ export default async function ExportPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const supabase = await createClient();
   const [vps, clients] = await Promise.all([
-    supabase.from("vps").select("id, full_name, status").order("full_name"),
-    supabase.from("clients").select("id, company_name, contact_name").order("company_name"),
+    supabase.from("vps").select("id, full_name, status").is("archived_at", null).order("full_name"),
+    supabase.from("clients").select("id, company_name, contact_name").is("archived_at", null).order("company_name"),
   ]);
   if (vps.error || clients.error) return <LoadError error={vps.error ?? clients.error} />;
 

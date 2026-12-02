@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Avatar } from "@/app/_components/avatar";
+import { LeaveDialog } from "./leave-dialog";
 import { DecideForm } from "./decide-form";
 
 export type LeaveRowView = {
@@ -16,8 +17,15 @@ export type LeaveRowView = {
   decision_note: string | null;
   decided_by_name?: string | null;
   created_at: string;
+  pay_kind?: string | null;
+  pay_by_client?: boolean;
+  uses_credits?: boolean;
+  delete_requested_at?: string | null;
+  delete_request_note?: string | null;
   attachments: { id: string; file_name: string; path?: string }[];
 };
+
+const BTN = "cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const fmt = (key: string) => {
@@ -70,11 +78,30 @@ export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boo
                   </ul>
                 )}
               </td>
-              <td className="px-3 py-4"><span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span></td>
+              <td className="px-3 py-4">
+                <span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>
+                {r.status === "approved" && (r.pay_kind === "unpaid" || r.pay_kind === "paid") && (
+                  <span title={r.pay_kind === "unpaid" ? "Unpaid time off" : "Paid time off"} className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${r.pay_kind === "unpaid" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{r.pay_kind === "unpaid" ? "UTO" : "PTO"}</span>
+                )}
+                {r.uses_credits === false && <div className="mt-1 text-[11px] text-gray-500">Does not use credits</div>}
+              </td>
               <td className="px-3 py-4">{r.days}</td>
               <td className="px-3 py-4">
                 <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${STATUS[r.status] ?? ""}`}>{r.status}</span>
-                {r.status === "pending" && <div className="mt-3 w-56"><DecideForm requestId={r.id} /></div>}
+                {r.status === "pending" && <div className="mt-3 w-56"><DecideForm requestId={r.id} payByClient={Boolean(r.pay_by_client)} /></div>}
+                {r.delete_requested_at && (
+                  <div className="mt-3 w-56 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+                    <div className="font-semibold">VP asked to delete this leave</div>
+                    {r.delete_request_note && <div className="mt-1">&ldquo;{r.delete_request_note}&rdquo;</div>}
+                    <div className="mt-2 flex gap-2">
+                      <LeaveDialog op="approve-delete-request" requestId={r.id} vpId={r.vpId} buttonLabel="Delete it" buttonClassName={`${BTN} border-red-600 bg-red-600 text-white hover:bg-red-700`} title="Delete this leave?" message="The leave is removed for the VP and the client, and any credits it used are given back." confirmLabel="Delete" danger />
+                      <LeaveDialog op="decline-delete-request" requestId={r.id} vpId={r.vpId} buttonLabel="Keep it" buttonClassName={`${BTN} border-slate-300 bg-white text-gray-700 hover:bg-slate-50`} title="Keep this leave?" message="The request to delete is declined; the leave stays as it is." confirmLabel="Keep the leave" />
+                    </div>
+                  </div>
+                )}
+                <div className="mt-3">
+                  <LeaveDialog op="delete" requestId={r.id} vpId={r.vpId} buttonLabel="Delete" buttonClassName={`${BTN} border-red-300 bg-white text-red-700 hover:bg-red-50`} title="Delete this leave?" message={<>This removes <b>{r.type_name}</b> ({r.start_date === r.end_date ? fmt(r.start_date) : `${fmt(r.start_date)} - ${fmt(r.end_date)}`}) for the VP and the client, and gives back any credits it used. A record is kept for the admins.</>} confirmLabel="Delete leave" danger />
+                </div>
               </td>
               <td className="px-3 py-4 text-gray-600">{fmt(r.created_at)}</td>
             </tr>
