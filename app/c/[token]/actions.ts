@@ -34,7 +34,7 @@ export async function decideLeaveAsClientAction(token: string, requestId: string
       await sendEmail({
         to: [...new Set(recipients)],
         subject: `Time off ${d.status}: ${vp?.full_name ?? "VP"} (${range})`,
-        text: `${who} (${overview.client.company_name}) ${d.status} ${vp?.full_name ?? "the VP"}'s ${d.type_name} request: ${d.days} day(s), ${range}.${text ? `\n\nNote: ${text}` : ""}`,
+        text: `${who} (${overview.client.company_name}) ${d.status} ${vp?.full_name ?? "the VP"}'s ${d.type_name} request: ${d.days === 0.5 ? "half day" : `${d.days} day(s)`}, ${range}.${text ? `\n\nNote: ${text}` : ""}`,
       });
     } catch (e) {
       console.error("Decision email failed:", e);

@@ -17,8 +17,8 @@ export function DayPill({ day }: { day: DayLog }) {
     );
   }
   const leave = day.leavePay ? (
-    <span title={day.leavePay === "UTO" ? "Unpaid time off" : "Paid time off"} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-none ${day.leavePay === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>
-      {day.leavePay}
+    <span title={`${day.leaveHalf ? "Half day, " : ""}${day.leavePay === "UTO" ? "unpaid time off" : "paid time off"}`} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-none ${day.leavePay === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>
+      {day.leaveHalf ? `½ ${day.leavePay}` : day.leavePay}
     </span>
   ) : null;
   if (!main && !leave) return <span className="text-gray-400">-</span>;

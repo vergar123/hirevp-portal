@@ -7,6 +7,7 @@ import {
   addDaysKey,
   buildWeekLog,
   clockLabel,
+  expandHalfDates,
   expandLeavePay,
   parseDateKey,
   sessionsForDay,
@@ -139,7 +140,7 @@ export default async function VpProfilePage({
   const viewingThisWeek = viewStart === thisWeekStart;
 
   const leavePay = expandLeavePay(profile.leave.requests, vp.schedule.workDays);
-  const logArgs = { schedule: vp.schedule, sessions, now, lowerBound, leaveDates: profile.leaveDates, leavePay };
+  const logArgs = { schedule: vp.schedule, sessions, now, lowerBound, leaveDates: profile.leaveDates, leavePay, halfDates: expandHalfDates(profile.leave.requests) };
   const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
   const thisWeekMinutes = weekTotalMinutes(
     viewingThisWeek ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart })

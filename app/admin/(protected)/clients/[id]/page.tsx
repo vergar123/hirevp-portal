@@ -5,7 +5,7 @@ import { appOrigin } from "@/lib/app-url";
 import { DAY_NAMES, first, shortDate } from "@/lib/date-labels";
 import { loadClientProfile, loadVpOptions } from "@/lib/data";
 import { formatMinutesHHMM } from "@/lib/duration";
-import { addDaysKey, buildWeekLog, expandLeavePay, type DayLog } from "@/lib/schedule";
+import { addDaysKey, buildWeekLog, expandHalfDates, expandLeavePay, type DayLog } from "@/lib/schedule";
 import { ArchiveDialog } from "@/app/admin/archive-dialog";
 import { decryptToken } from "@/lib/token";
 import { isUuid } from "@/lib/validation";
@@ -58,7 +58,7 @@ export default async function ClientProfilePage({
 
   // one row per VP, seven days each (the days are each VP's own local days)
   const rows = vps.map((v) => {
-    const log = buildWeekLog({ schedule: v.vp.schedule, sessions: v.sessions, now, weekStart: viewStart, lowerBound: v.hiredOn, leaveDates: v.leaveDates, leavePay: expandLeavePay(v.leave.requests, v.vp.schedule.workDays) });
+    const log = buildWeekLog({ schedule: v.vp.schedule, sessions: v.sessions, now, weekStart: viewStart, lowerBound: v.hiredOn, leaveDates: v.leaveDates, leavePay: expandLeavePay(v.leave.requests, v.vp.schedule.workDays), halfDates: expandHalfDates(v.leave.requests) });
     return { v, log };
   });
   const weekLabel = `${shortDate(viewStart)} - ${shortDate(addDaysKey(viewStart, 6))}`;
@@ -221,7 +221,7 @@ export default async function ClientProfilePage({
                                 )}
                                 {state === "noclockout" && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold leading-none text-red-700">No clock-out</span>}
                                 {day.leavePay && (
-                                  <span title={day.leavePay === "UTO" ? "Unpaid time off" : "Paid time off"} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-none ${day.leavePay === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{day.leavePay}</span>
+                                  <span title={`${day.leaveHalf ? "Half day, " : ""}${day.leavePay === "UTO" ? "unpaid time off" : "paid time off"}`} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-none ${day.leavePay === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{day.leaveHalf ? `½ ${day.leavePay}` : day.leavePay}</span>
                                 )}
                               </div>
                             </td>

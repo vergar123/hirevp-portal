@@ -36,6 +36,7 @@ export type ClientLeaveRequest = {
   start_date: string;
   end_date: string;
   days: number;
+  half_day?: boolean;
   status: "pending" | "approved" | "denied" | "cancelled";
   note: string | null;
   decision_note: string | null;

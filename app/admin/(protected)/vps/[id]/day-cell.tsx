@@ -70,10 +70,10 @@ export function DayCell({ day, fullDay, compact = false }: { day: DayLog; fullDa
       )}
       {day.leavePay && (
         <span
-          title={day.leavePay === "UTO" ? "Unpaid time off" : "Paid time off"}
+          title={`${day.leaveHalf ? "Half day, " : ""}${day.leavePay === "UTO" ? "unpaid time off" : "paid time off"}`}
           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-none ${day.leavePay === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}
         >
-          {day.leavePay}
+          {day.leaveHalf ? `½ ${day.leavePay}` : day.leavePay}
         </span>
       )}
     </div>

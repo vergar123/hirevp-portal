@@ -22,6 +22,7 @@ import {
   addDaysKey,
   buildWeekLog,
   clockLabel,
+  expandHalfDates,
   expandLeaveDates,
   expandLeavePay,
   localDateKey,
@@ -96,7 +97,7 @@ export default async function ClientVpPage({
   const sessions = (await loadClientSessions(token, from, new Date(now.getTime() + 86_400_000))).get(vp.id) ?? [];
 
   const leavePay = expandLeavePay(leave.requests, schedule.workDays);
-  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay }; // no "absent" marks in the client's view
+  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay, halfDates: expandHalfDates(leave.requests) }; // no "absent" marks in the client's view
   const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
   const thisWeekMinutes = weekTotalMinutes(viewStart === thisWeekStart ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart }));
 

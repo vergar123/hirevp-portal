@@ -9,6 +9,7 @@ import {
   addDaysKey,
   buildWeekLog,
   clockLabel,
+  expandHalfDates,
   expandLeaveDates,
   expandLeavePay,
   localDateKey,
@@ -113,7 +114,7 @@ export default async function VpHoursPage({
   const leaveDates = expandLeaveDates(leave.requests, schedule.workDays);
 
   const leavePay = expandLeavePay(leave.requests, schedule.workDays);
-  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay }; // no "absent" marks for the VP's own view
+  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay, halfDates: expandHalfDates(leave.requests) }; // no "absent" marks for the VP's own view
   const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
   const thisWeekMinutes = weekTotalMinutes(viewStart === thisWeekStart ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart }));
 

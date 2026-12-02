@@ -37,7 +37,7 @@ export async function decideLeaveAction(requestId: string, approve: boolean, not
       await sendEmail({
         to: String(vp.email),
         subject: `Your time off request was ${result.status}`,
-        text: `Hi ${first},\n\nYour ${result.type_name} request (${range}, ${result.days} day(s)) was ${result.status}.${cleanNote ? `\n\nNote from VP Care: ${cleanNote}` : ""}\n\nYou can see it on your dashboard under "View my hours & time off".`,
+        text: `Hi ${first},\n\nYour ${result.type_name} request (${range}, ${result.days === 0.5 ? "half day" : `${result.days} day(s)`}) was ${result.status}.${cleanNote ? `\n\nNote from VP Care: ${cleanNote}` : ""}\n\nYou can see it on your dashboard under "View my hours & time off".`,
       });
       if (approve) {
         const links = Array.isArray(vp.client_vp_assignments) ? vp.client_vp_assignments : [];
@@ -101,7 +101,7 @@ export async function addCreditsAction(vpId: string, days: number, reason: strin
   const admin = await adminSession();
   if (!admin) return { error: "Please sign in again." };
   if (!isUuid(vpId)) return { error: "VP not found." };
-  if (!Number.isInteger(days) || days === 0 || Math.abs(days) > 366) return { error: "Enter a whole number of days (not 0). Use a minus sign to take credits away." };
+  if (!Number.isFinite(days) || days === 0 || Math.abs(days) > 366 || (days * 2) % 1 !== 0) return { error: "Enter a number of days in steps of 0.5 (not 0). Use a minus sign to take credits away." };
   const { error } = await admin.supabase.rpc("admin_add_leave_credits", { p_vp_id: vpId, p_days: days, p_reason: String(reason ?? "").trim().slice(0, 300) || null });
   if (error) return { error: dbMessage(error, "Could not save the credits.") };
   revalidateLeave(vpId);

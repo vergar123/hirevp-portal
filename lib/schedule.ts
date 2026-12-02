@@ -53,6 +53,7 @@ export type DayLog = {
   noClockOut: boolean; // an entry with no (valid) clock-out
   leave: boolean; // approved time off on this day
   leavePay: "PTO" | "UTO" | null; // PTO = paid time off, UTO = unpaid time off
+  leaveHalf: boolean; // the time off on this day is a half day (the VP still works the other 4 hours)
   isToday: boolean;
 };
 
@@ -75,14 +76,22 @@ export function expandLeavePay(
   return out;
 }
 
-// Dates (YYYY-MM-DD) covered by APPROVED time off, counting only the days the VP is scheduled to work
+// Dates of APPROVED half days (the VP still works 4 hours that day)
+export function expandHalfDates(requests: { start_date: string; status: string; half_day?: boolean }[]): Set<string> {
+  const out = new Set<string>();
+  for (const r of requests) if (r.status === "approved" && r.half_day) out.add(r.start_date);
+  return out;
+}
+
+// Dates (YYYY-MM-DD) covered by APPROVED full-day time off, counting only the days the VP is scheduled to work.
+// A half day is NOT here: that day is still a working day (it is judged normally and shows Undertime); see expandHalfDates.
 export function expandLeaveDates(
-  requests: { start_date: string; end_date: string; status: string }[],
+  requests: { start_date: string; end_date: string; status: string; half_day?: boolean }[],
   workDays: number[]
 ): Set<string> {
   const out = new Set<string>();
   for (const r of requests) {
-    if (r.status !== "approved") continue;
+    if (r.status !== "approved" || r.half_day) continue;
     let key = r.start_date;
     for (let i = 0; i < 70 && key <= r.end_date; i++) {
       const iso = ((dayOfWeekKey(key) + 6) % 7) + 1;
@@ -422,8 +431,9 @@ export function buildWeekLog(args: {
   lowerBound: string; // no "absent" marks before this date
   leaveDates?: Set<string>; // approved time off (local dates)
   leavePay?: Map<string, "PTO" | "UTO">; // PTO / UTO per leave date
+  halfDates?: Set<string>; // approved half days
 }): DayLog[] {
-  const { schedule, sessions, now, weekStart, lowerBound, leaveDates, leavePay } = args;
+  const { schedule, sessions, now, weekStart, lowerBound, leaveDates, leavePay, halfDates } = args;
   const tz = schedule.timezone;
   const today = localDateKey(now, tz);
   const windows: ShiftWindow[] = [];
@@ -462,7 +472,7 @@ export function buildWeekLog(args: {
 
     out.push({
       key, dow: dayOfWeekKey(key), day: Number(key.slice(8)), minutes, lateMinutes: late, live, noClockOut,
-      leave: Boolean(leaveDates?.has(key)), leavePay: leavePay?.get(key) ?? (leaveDates?.has(key) ? "PTO" : null), isToday: key === today,
+      leave: Boolean(leaveDates?.has(key)), leavePay: leavePay?.get(key) ?? (leaveDates?.has(key) ? "PTO" : null), leaveHalf: Boolean(halfDates?.has(key)), isToday: key === today,
     });
   }
   return out;

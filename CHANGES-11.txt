@@ -1,0 +1,5 @@
+Change 11: Half-day leave (0.5)
+1. Run supabase/migration-8_half-day-leave.sql in the Supabase SQL Editor FIRST (after migration 7), then deploy the code.
+2. VP: after picking the same start+end date, a "Half day (0.5)" checkbox appears (any 4 hours).
+3. Credits can be in 0.5 steps (e.g. 9.5). Leave days show 0.5.
+4. Time log: a half-day still shows hours + Undertime; the mark "1/2 PTO" / "1/2 UTO" is shown below.

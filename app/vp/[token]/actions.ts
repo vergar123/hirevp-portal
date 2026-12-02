@@ -72,9 +72,11 @@ export async function requestLeaveAction(token: string, _prev: Result, formData:
   const start = String(formData.get("start") ?? "");
   const end = String(formData.get("end") ?? "");
   const note = String(formData.get("note") ?? "").trim();
+  const half = formData.get("half") === "1";
   if (!typeId) return { error: "Choose the type of time off." };
   if (!DATE_RE.test(start) || !DATE_RE.test(end)) return { error: "Pick a start date and an end date." };
   if (end < start) return { error: "The end date must not be before the start date." };
+  if (half && start !== end) return { error: "A half day must be a single day." };
   if (note.length > 1000) return { error: "The notes are too long (1000 characters at most)." };
 
   // Check every file BEFORE creating the request, so a bad file never leaves a half-made request
@@ -94,7 +96,7 @@ export async function requestLeaveAction(token: string, _prev: Result, formData:
   let overview: VpOverview;
   let typeName = "Time off";
   try {
-    const created = await vpRpc<{ id: string; days: number }>("vp_request_leave", { p_token: token, p_type_id: typeId, p_start: start, p_end: end, p_note: note || null });
+    const created = await vpRpc<{ id: string; days: number }>("vp_request_leave", { p_token: token, p_type_id: typeId, p_start: start, p_end: end, p_note: note || null, p_half: half });
     requestId = created.id;
     days = created.days;
     overview = await vpRpc<VpOverview>("vp_overview", { p_token: token });

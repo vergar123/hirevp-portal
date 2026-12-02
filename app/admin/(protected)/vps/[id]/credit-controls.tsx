@@ -18,12 +18,12 @@ function UpdateCredits({ vpId, total }: { vpId: string; total: number }) {
   const [pending, start] = useTransition();
 
   const next = Number(value);
-  const valid = value.trim() !== "" && Number.isInteger(next) && next >= 0 && next <= 366;
+  const valid = value.trim() !== "" && Number.isFinite(next) && (next * 2) % 1 === 0 && next >= 0 && next <= 366;
   const diff = valid ? next - total : 0;
 
   const submit = () => {
     setError(null);
-    if (!valid) return setError("Enter a whole number of days from 0 to 366.");
+    if (!valid) return setError("Enter days from 0 to 366 (steps of 0.5, e.g. 9.5).");
     if (diff === 0) return setError("The total is the same. Change the number first.");
     start(async () => {
       const r = await addCreditsAction(vpId, diff, reason);
@@ -48,7 +48,7 @@ function UpdateCredits({ vpId, total }: { vpId: string; total: number }) {
           <h2 id={titleId} className="text-lg font-semibold">Update time-off credits</h2>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-700">Total credits (current period)</span>
-            <input type="number" step={1} min={0} max={366} required value={value} onChange={(e) => setValue(e.target.value)} aria-label="Total credits" className="w-full rounded-lg bg-slate-100 px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500" />
+            <input type="number" step={0.5} min={0} max={366} required value={value} onChange={(e) => setValue(e.target.value)} aria-label="Total credits" className="w-full rounded-lg bg-slate-100 px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500" />
             <span className="mt-1 block text-xs text-gray-500" aria-live="polite">
               Now: <b>{total}</b>
               {valid && diff !== 0 && <> &rarr; <b>{next}</b> ({diff > 0 ? "+" : ""}{diff} day{Math.abs(diff) === 1 ? "" : "s"})</>}

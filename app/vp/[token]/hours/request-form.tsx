@@ -14,6 +14,7 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [note, setNote] = useState("");
+  const [half, setHalf] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -40,6 +41,7 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
         data.set("start", start);
         data.set("end", end);
         data.set("note", note);
+        if (half && start && start === end) data.set("half", "1");
         files.forEach((f) => data.append("files", f));
         startTransition(() => action(data));
       }}
@@ -76,6 +78,16 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
           </div>
         </div>
       </div>
+
+      {start !== "" && start === end && (
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+          <input type="checkbox" checked={half} onChange={(e) => setHalf(e.target.checked)} className="mt-0.5 h-4 w-4 cursor-pointer accent-blue-600" />
+          <span>
+            <span className="font-medium">Half day (0.5)</span>
+            <span className="block text-xs text-gray-500">Any 4 hours of the day. You still work the other 4 hours.</span>
+          </span>
+        </label>
+      )}
 
       <div>
         <label htmlFor="note" className="mb-1.5 block text-sm font-medium">Notes</label>
