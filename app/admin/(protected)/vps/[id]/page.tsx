@@ -288,10 +288,6 @@ export default async function VpProfilePage({
                 <ClockIcon className="h-4 w-4 shrink-0 text-gray-400" />
                 <span>{d.window ? `Shift ${d.window} (${ADMIN_TIMEZONE_LABEL})` : "No shift set"}</span>
               </div>
-              <div className="flex items-center gap-3">
-                <BriefcaseIcon className="h-4 w-4 shrink-0 text-gray-400" />
-                <span>Hired {usDate(vp.hiredOn)}</span>
-              </div>
             </div>
 
             <div className="grid grid-cols-2 divide-x divide-slate-100 border-t border-slate-100 py-5 text-center">
@@ -319,7 +315,7 @@ export default async function VpProfilePage({
                     </span>
                     <div className="min-w-0">
                       <div className="truncate font-semibold">{c.company_name}</div>
-                      <div className="text-xs text-gray-500">Hired on {usDate(c.started_at)}</div>
+                      <div className="text-xs text-gray-500">Hired on {usDate(vp.hiredOn)}</div>
                     </div>
                   </div>
                 ))
