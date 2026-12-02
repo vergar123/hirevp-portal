@@ -5,6 +5,7 @@
 import {
   DEFAULT_SHIFT_MINUTES,
   DONE_WINDOW_MINUTES,
+  DAY_STARTS_AT_HOUR,
   EARLY_CLOCK_IN_MINUTES,
   LATE_GRACE_MINUTES,
   STALE_SESSION_HOURS,
@@ -181,6 +182,11 @@ export function localDateKey(instant: Date, tz: string): string {
   return dateKeyOf(localParts(instant, tz));
 }
 
+// The work day of a clock-in that is not part of any shift: the day starts at DAY_STARTS_AT_HOUR (4 AM), so 12:00-3:59 AM is still the day before
+export function workDayKey(instant: Date, tz: string): string {
+  return localDateKey(new Date(instant.getTime() - DAY_STARTS_AT_HOUR * 3_600_000), tz);
+}
+
 export function isValidTimeZone(tz: string): boolean {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: tz });
@@ -299,7 +305,7 @@ function group(sessions: Session[], windows: ShiftWindow[], tz: string): Grouped
   for (const s of sorted) {
     const w = windowOf(s.clockIn, windows);
     const map = w ? byWindow : unassigned;
-    const key = w ? w.dateKey : localDateKey(s.clockIn, tz);
+    const key = w ? w.dateKey : workDayKey(s.clockIn, tz);
     map.set(key, [...(map.get(key) ?? []), s]);
   }
   return { byWindow, unassigned };
@@ -349,7 +355,7 @@ export function computeVpStatus(args: {
   if (open) {
     const w = windowOf(open.clockIn, windows);
     const g = group(sessions, windows, schedule.timezone);
-    const list = w ? (g.byWindow.get(w.dateKey) ?? [open]) : (g.unassigned.get(localDateKey(open.clockIn, schedule.timezone)) ?? [open]);
+    const list = w ? (g.byWindow.get(w.dateKey) ?? [open]) : (g.unassigned.get(workDayKey(open.clockIn, schedule.timezone)) ?? [open]);
     const first = list[0].clockIn;
     if (measure(open, now).invalid) {
       return { kind: "stale", ...labels(w), hoursToday: 0, since: clockLabel(open.clockIn, displayTz), shiftMinutes };
@@ -445,7 +451,10 @@ export function buildWeekLog(args: {
       minutes = sum.minutes;
       live = sum.live;
       noClockOut = sum.invalid;
-      const l = lateBy(list[0].clockIn, w);
+      // a 12-4 AM clock-in carried over from the next calendar day (see workDayKey) is not "late" for this day's shift
+      const inShift = new Set(g.byWindow.get(key) ?? []);
+      const first = list.find((s) => inShift.has(s) || localDateKey(s.clockIn, tz) === key);
+      const l = first ? lateBy(first.clockIn, w) : 0;
       late = l > LATE_GRACE_MINUTES ? l : 0;
     } else if (w && key >= lowerBound && now.getTime() >= w.end.getTime() && !leaveDates?.has(key)) {
       minutes = 0; // a scheduled shift that is over, with nothing logged: absent

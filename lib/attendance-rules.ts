@@ -13,6 +13,10 @@ export const LATE_GRACE_MINUTES = 0;
 // this many hours (and marks it) - keep it equal to the 24 hours in migration 6 (private.close_stale_sessions).
 export const STALE_SESSION_HOURS = 24;
 
+// A clock-in that belongs to no shift (an unscheduled day, an odd hour) counts for the day before when it happens between
+// midnight and this hour: a 2 AM clock-in is the end of yesterday's work, not the start of today's.
+export const DAY_STARTS_AT_HOUR = 4;
+
 // Clocking in up to this long BEFORE the shift start still counts for that shift
 export const EARLY_CLOCK_IN_MINUTES = 180;
 
