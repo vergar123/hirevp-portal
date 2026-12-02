@@ -1,13 +1,26 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { formatMinutesHHMM } from "@/lib/duration";
 import { BellIcon, CoffeeIcon, HelpIcon } from "../../admin/(protected)/icons";
 import { breakEndAction, breakStartAction, clockInAction, clockOutAction, markNotificationsReadAction } from "./actions";
 
-/* The live clock on the left of the clock page, in the VP's own time zone */
-export function LiveClock({ timezone, nowMs }: { timezone?: string; nowMs: number }) { // no time zone = the viewer's own
+/* The live clock on the left of the clock page, in the viewer's own time zone */
+const subscribeNever = () => () => {};
+function browserZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, " ");
+  } catch {
+    return null;
+  }
+}
+
+// The big clock always shows the VIEWER's own time zone (the browser's): an India viewer sees India time, a CST viewer sees CST.
+// The small label under the time says which zone that is. (A time zone can still be passed in to force one.)
+export function LiveClock({ timezone, nowMs }: { timezone?: string; nowMs: number }) {
   const [now, setNow] = useState(nowMs);
+  // read from the browser after hydration (null on the server), without setting state inside an effect
+  const zoneName = useSyncExternalStore(subscribeNever, () => timezone ?? browserZone(), () => timezone ?? null);
   useEffect(() => {
     const offset = nowMs - Date.now(); // keep to the server's clock, not the VP's device clock
     const tick = () => setNow(Date.now() + offset);
@@ -15,13 +28,16 @@ export function LiveClock({ timezone, nowMs }: { timezone?: string; nowMs: numbe
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [nowMs]);
+  // The server cannot know the viewer's time zone, so the date and time are drawn only in the browser (never from server text)
+  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false);
   const d = new Date(now);
-  const date = new Intl.DateTimeFormat("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: timezone }).format(d);
-  const time = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true, timeZone: timezone }).format(d);
+  const date = !mounted ? "\u00A0" : new Intl.DateTimeFormat("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: timezone }).format(d);
+  const time = !mounted ? "\u00A0" : new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true, timeZone: timezone }).format(d);
   return (
     <div className="text-center text-white">
-      <div suppressHydrationWarning className="text-lg opacity-90 sm:text-xl">{date}</div>
-      <div suppressHydrationWarning className="mt-3 text-5xl font-bold tabular-nums sm:text-7xl">{time}</div>
+      <div className="text-lg opacity-90 sm:text-xl">{date}</div>
+      <div className="mt-3 min-h-[1em] text-5xl font-bold tabular-nums sm:text-7xl">{time}</div>
+      <div className="mt-2 min-h-5 text-sm opacity-70">{zoneName}</div>
     </div>
   );
 }
