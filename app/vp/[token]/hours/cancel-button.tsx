@@ -15,7 +15,7 @@ export function CancelLeaveButton({ token, requestId }: { token: string; request
           if (!confirm("Cancel this time off request?")) return;
           start(async () => setError((await cancelLeaveAction(token, requestId)).error));
         }}
-        className="cursor-pointer text-xs font-medium text-red-600 underline-offset-2 hover:underline disabled:opacity-50"
+        className="cursor-pointer text-xs font-medium text-red-600 underline-offset-2 hover:underline disabled:opacity-50 opacity-0 transition focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
       >
         {pending ? "Cancelling..." : "Cancel request"}
       </button>

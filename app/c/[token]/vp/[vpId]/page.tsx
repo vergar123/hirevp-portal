@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/app/_components/avatar";
-import { DayPill } from "@/app/_components/day-pill";
+import { DayCell } from "@/app/admin/(protected)/vps/[id]/day-cell";
 import { UrlDialog } from "@/app/_components/url-dialog";
 import {
   ArrowLeftIcon,
@@ -25,6 +25,7 @@ import {
   expandLeavePay,
   localDateKey,
   parseDateKey,
+  scheduledMinutes,
   sessionMinutes,
   sessionsForDay,
   weekStartKey,
@@ -68,6 +69,7 @@ export default async function ClientVpPage({
   const { client } = overview;
   const tz = vp.timezone;
   const schedule = scheduleOfVp(vp);
+  const fullDay = scheduledMinutes(schedule);
   const leaveDates = expandLeaveDates(leave.requests, schedule.workDays);
 
   const today = localDateKey(now, tz);
@@ -127,7 +129,7 @@ export default async function ClientVpPage({
         <span className="w-9" />
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
         {/* ---------------- left: the VP ---------------- */}
         <div className="space-y-4">
           <section className={card}>
@@ -204,9 +206,12 @@ export default async function ClientVpPage({
             </div>
             <div className="grid grid-cols-7 text-center">
               {log.map((d) => (
-                <div key={d.key} className="flex items-center justify-center px-0.5 py-5"><DayPill day={d} /></div>
+                <div key={d.key} className="flex items-center justify-center px-0.5 py-5"><DayCell day={d} fullDay={fullDay} /></div>
               ))}
             </div>
+            <p className="border-t border-slate-100 px-5 py-3 text-xs text-gray-500">
+              Orange = under {formatMinutesHHMM(fullDay)} (undertime) · Red = no hours or no clock-out · Late = clocked in after the shift start · Working = still clocked in · BREAK time is not counted · PTO = paid time off · UTO = unpaid time off
+            </p>
           </section>
 
           <section className={card}>
@@ -251,7 +256,7 @@ export default async function ClientVpPage({
                           )}
                           {r.attachment_count > 0 && <div className="mt-1 text-xs text-gray-400">{r.attachment_count} file{r.attachment_count > 1 ? "s" : ""} attached</div>}
                         </td>
-                        <td className="px-3 py-4"><span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>{r.status === "approved" && r.pay_label && <span title={r.pay_label === "UTO" ? "Unpaid time off" : "Paid time off"} className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${r.pay_label === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{r.pay_label}</span>}</td>
+                        <td className="px-3 py-4"><span className="inline-block whitespace-nowrap rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>{r.status === "approved" && r.pay_label && <span title={r.pay_label === "UTO" ? "Unpaid time off" : "Paid time off"} className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${r.pay_label === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{r.pay_label}</span>}</td>
                         <td className="px-3 py-4">{r.days}</td>
                         <td className="px-3 py-4"><span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[r.status] ?? ""}`}>{r.status}</span></td>
                         <td className="px-3 py-4 text-gray-600">{dateLabel(localDateKey(new Date(r.created_at), tz))}</td>
@@ -268,7 +273,7 @@ export default async function ClientVpPage({
       {/* ---------------- time log calendar ---------------- */}
       <UrlDialog open={calOpen} closeHref={base} title="Time Log Calendar" maxWidth="max-w-5xl">
         {calOpen && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
             <div>
               <div className="mb-3 flex items-center justify-between">
                 <Link href={`${base}?cal=${prevMonth}`} aria-label="Previous month" className="rounded-lg p-1.5 hover:bg-slate-100"><ChevronLeftIcon className="h-5 w-5" /></Link>
@@ -285,7 +290,7 @@ export default async function ClientVpPage({
                     className={`min-h-20 border-b border-r p-1.5 transition hover:bg-blue-50 ${selected === key ? "bg-blue-50 ring-2 ring-inset ring-blue-400" : ""}`}
                   >
                     <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-400"}`}>{Number(key.slice(8))}</div>
-                    {inMonth && <div className="mt-1"><DayPill day={d} /></div>}
+                    {inMonth && <div className="mt-1"><DayCell day={d} fullDay={fullDay} compact /></div>}
                   </Link>
                 ))}
               </div>

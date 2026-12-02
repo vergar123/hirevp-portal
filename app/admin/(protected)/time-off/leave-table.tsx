@@ -80,7 +80,7 @@ export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boo
                 )}
               </td>
               <td className="px-3 py-4">
-                <span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>
+                <span className="inline-block whitespace-nowrap rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>
                 {r.status === "approved" && (r.pay_kind === "unpaid" || r.pay_kind === "paid") && (
                   <span title={r.pay_kind === "unpaid" ? "Unpaid time off" : "Paid time off"} className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${r.pay_kind === "unpaid" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{r.pay_kind === "unpaid" ? "UTO" : "PTO"}</span>
                 )}

@@ -44,7 +44,6 @@ import { CreditControls } from "./credit-controls";
 import { DayCell } from "./day-cell";
 import { EntriesForm } from "./entries-form";
 import { TimeCalendar } from "./time-calendar";
-import { AllowanceForm } from "../../time-off/allowance-form";
 import { LeaveTable, type LeaveRowView } from "../../time-off/leave-table";
 import { LinkControls } from "../link-controls";
 import { VpModal } from "../vp-modal";
@@ -166,7 +165,6 @@ export default async function VpProfilePage({
 
   const leave = profile.leave;
   const editOpen = first(sp.edit) === "1";
-  const allowanceOpen = first(sp.allowance) === "1";
   const token = profile.link?.encrypted ? decryptToken(profile.link.encrypted) : null;
   const linkUrl = token ? `${await appOrigin()}/vp/${token}` : null;
   const leaveRows: LeaveRowView[] = leave.requests.map((r) => ({ id: r.id, vpId: vp.id, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date, days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, pay_kind: r.pay_kind, pay_by_client: r.pay_by_client, uses_credits: r.uses_credits, delete_requested_at: r.delete_requested_at, delete_request_note: r.delete_request_note, attachments: r.attachments }));
@@ -257,7 +255,7 @@ export default async function VpProfilePage({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
         {/* ------------------------------ left column ------------------------------ */}
         <div className="space-y-4">
           <section className={card}>
@@ -494,12 +492,6 @@ export default async function VpProfilePage({
               <div className="flex flex-wrap items-center gap-2">
                 <CreditControls vpId={id} vpName={vp.full_name} total={leave.total} used={leave.used} />
                 <Link
-                  href={`/admin/vps/${id}?allowance=1`}
-                  className="inline-flex items-center justify-center rounded-lg border border-blue-600 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50"
-                >
-                  Set total
-                </Link>
-                <Link
                   href={`/admin/vps/${id}/credits`}
                   className="inline-flex items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-slate-50"
                 >
@@ -595,9 +587,6 @@ export default async function VpProfilePage({
             closeHref={entriesCloseHref}
           />
         )}
-      </UrlDialog>
-      <UrlDialog open={allowanceOpen} closeHref={`/admin/vps/${id}`} title="Set the time-off total">
-        {allowanceOpen && <AllowanceForm vpId={id} year={leave.year} total={leave.total} closeHref={`/admin/vps/${id}`} />}
       </UrlDialog>
     </div>
   );

@@ -194,15 +194,17 @@ export default async function VpsPage({
     buildHref(base, { sort: key, dir: sortKey === key && ascending ? "desc" : "asc", page: 1 });
   const arrow = (key: SortKey) => (sortKey === key ? (ascending ? " ▲" : " ▼") : "");
 
-  const GRID = "grid grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,2.6fr)_9rem] gap-4";
+  // phones: each VP is a stacked card; from lg: the table layout with a header row
+  const COLS = "lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.5fr)_minmax(0,2.6fr)_9rem] lg:gap-4";
+  const GRID = `grid grid-cols-1 gap-3 ${COLS}`;
   const pagerLink = "rounded-lg border border-blue-200 px-3 py-1.5 text-blue-700 transition hover:bg-blue-50";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Virtual professionals</h1>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+          <span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
             {ADMIN_TIMEZONE_LABEL}: {clockLabel(now, ADMIN_TIMEZONE)}
           </span>
         </div>
@@ -260,7 +262,7 @@ export default async function VpsPage({
       {rows.length > 0 && (
         <div className="space-y-2">
           <div
-            className={`${GRID} rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-600`}
+            className={`hidden lg:grid ${COLS} rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-600`}
           >
             <Link href={sortHref("vp")} className="transition hover:text-blue-700">
               Virtual professional{arrow("vp")}

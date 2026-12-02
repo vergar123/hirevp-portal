@@ -147,7 +147,7 @@ export default async function VpHoursPage({
         <span className="w-9" />
       </header>
 
-      <main className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
         {first(sp.files) === "failed" && (
           <p role="alert" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 lg:col-span-2">
             Your request was sent, but some files could not be uploaded. Tell VP Care if they are important.
@@ -270,7 +270,7 @@ export default async function VpHoursPage({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {leave.requests.map((r) => (
-                      <tr key={r.id} className="align-top">
+                      <tr key={r.id} className="group align-top">
                         <td className="px-5 py-4">
                           <div className="font-medium">{r.start_date === r.end_date ? dateLabel(r.start_date) : `${dateLabel(r.start_date)} - ${dateLabel(r.end_date)}`}</div>
                           {r.note && <div className="mt-1 max-w-56 text-xs text-gray-500">{r.note}</div>}
@@ -282,7 +282,7 @@ export default async function VpHoursPage({
                           {r.attachments.length > 0 && <div className="mt-1 text-xs text-gray-400">{r.attachments.length} file{r.attachments.length > 1 ? "s" : ""} attached</div>}
                         </td>
                         <td className="px-3 py-4">
-                          <span className="rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>
+                          <span className="inline-block whitespace-nowrap rounded-full border px-2.5 py-1 text-xs">{r.type_name}</span>
                           {r.status === "approved" && r.pay_label && <span title={r.pay_label === "UTO" ? "Unpaid time off" : "Paid time off"} className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold ${r.pay_label === "UTO" ? "bg-orange-100 text-orange-800" : "bg-emerald-100 text-emerald-800"}`}>{r.pay_label}</span>}
                         </td>
                         <td className="px-3 py-4">{r.days}</td>
@@ -305,7 +305,7 @@ export default async function VpHoursPage({
       {/* ---------------- time log calendar ---------------- */}
       <UrlDialog open={calOpen} closeHref={base} title="Time Log Calendar" maxWidth="max-w-5xl">
         {calOpen && (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
             <div>
               <div className="mb-3 flex items-center justify-between">
                 <Link href={`${base}?cal=${prevMonth}`} aria-label="Previous month" className="rounded-lg p-1.5 hover:bg-slate-100"><ChevronLeftIcon className="h-5 w-5" /></Link>

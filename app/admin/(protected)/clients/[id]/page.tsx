@@ -82,7 +82,7 @@ export default async function ClientProfilePage({
         <ArrowLeftIcon className="h-4 w-4" /> Clients
       </Link>
 
-      <div className="grid gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
         {/* ---------------- left: the client ---------------- */}
         <div>
           <section className={card}>
