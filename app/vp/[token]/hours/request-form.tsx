@@ -2,7 +2,8 @@
 
 import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_ATTACHMENTS_TOTAL_MB } from "@/lib/upload-limits";
 import { startTransition, useActionState, useRef, useState } from "react";
-import { CalendarIcon, InfoIcon, UploadIcon } from "../../../admin/(protected)/icons";
+import { DatePicker } from "../../../_components/date-picker";
+import { InfoIcon, UploadIcon } from "../../../admin/(protected)/icons";
 import { requestLeaveAction, type Result } from "../actions";
 
 type LeaveType = { id: string; name: string; description: string | null; uses_credits?: boolean; pay_kind?: string };
@@ -15,6 +16,14 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
   const [end, setEnd] = useState("");
   const [note, setNote] = useState("");
   const [half, setHalf] = useState(false);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const [endTouched, setEndTouched] = useState(false);
+  // Most time off is one day: choosing the start date fills the end date with the same day.
+  // The end date stays pickable for a longer leave, and is kept if the VP already chose a later one.
+  function onStart(v: string) {
+    setStart(v);
+    if (!endTouched || end < v) setEnd(v);
+  }
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -36,6 +45,8 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
     <form
       onSubmit={(e) => {
         e.preventDefault(); // not a form "action": React would wipe every field after a failed submit
+        if (!start || !end) { setDateError("Pick a start date and an end date."); return; }
+        setDateError(null);
         const data = new FormData();
         data.set("type", typeId);
         data.set("start", start);
@@ -65,17 +76,11 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label htmlFor="start" className="mb-1.5 block text-sm font-medium">Start date</label>
-          <div className="relative">
-            <input id="start" name="start" type="date" required min={minDate} value={start} onChange={(e) => setStart(e.target.value)} className={field} />
-            <CalendarIcon className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          </div>
+          <DatePicker id="start" value={start} min={minDate} onChange={onStart} />
         </div>
         <div>
           <label htmlFor="end" className="mb-1.5 block text-sm font-medium">End date</label>
-          <div className="relative">
-            <input id="end" name="end" type="date" required min={minDate} value={end} onChange={(e) => setEnd(e.target.value)} className={field} />
-            <CalendarIcon className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          </div>
+          <DatePicker id="end" value={end} min={start || minDate} onChange={(v) => { setEnd(v); setEndTouched(true); }} />
         </div>
       </div>
 
@@ -124,6 +129,7 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
         {fileError && <p role="alert" className="mt-2 text-sm text-red-600">{fileError}</p>}
       </div>
 
+      {dateError && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{dateError}</p>}
       {state.error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
 
       <button
