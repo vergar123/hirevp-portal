@@ -33,6 +33,7 @@ import {
   CalendarIcon,
 } from "../../icons";
 import { LoadError } from "../../load-error";
+import { inCurrentPeriod } from "@/lib/leave-period";
 import { Avatar } from "@/app/_components/avatar";
 import { UrlDialog } from "@/app/_components/url-dialog";
 import { appOrigin } from "@/lib/app-url";
@@ -169,7 +170,9 @@ export default async function VpProfilePage({
   const editOpen = first(sp.edit) === "1";
   const token = profile.link?.encrypted ? decryptToken(profile.link.encrypted) : null;
   const linkUrl = token ? `${await appOrigin()}/vp/${token}` : null;
-  const leaveRows: LeaveRowView[] = leave.requests.map((r) => ({ id: r.id, vpId: vp.id, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date, days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, pay_kind: r.pay_kind, pay_by_client: r.pay_by_client, uses_credits: r.uses_credits, delete_requested_at: r.delete_requested_at, delete_request_note: r.delete_request_note, attachments: r.attachments }));
+  const shownRequests = inCurrentPeriod(leave.requests, leave.period_start);
+  const olderCount = leave.requests.length - shownRequests.length;
+  const leaveRows: LeaveRowView[] = shownRequests.map((r) => ({ id: r.id, vpId: vp.id, type_name: r.type_name, start_date: r.start_date, end_date: r.end_date, days: r.days, status: r.status, note: r.note, decision_note: r.decision_note, decided_by_name: r.decided_by_name, created_at: r.created_at, pay_kind: r.pay_kind, pay_by_client: r.pay_by_client, uses_credits: r.uses_credits, delete_requested_at: r.delete_requested_at, delete_request_note: r.delete_request_note, attachments: r.attachments }));
   let clientOptions: { id: string; name: string }[] = [];
   if (editOpen) {
     try {
@@ -524,6 +527,12 @@ export default async function VpProfilePage({
             </div>
             <div className="border-t border-slate-100">
               <LeaveTable rows={leaveRows} showVp={false} />
+              {olderCount > 0 && (
+                <p className="border-t border-slate-100 px-5 py-3 text-xs text-gray-500">
+                  {olderCount} earlier leave{olderCount === 1 ? " is" : "s are"} from before {usDate(leave.period_start ?? "")} and kept in the{" "}
+                  <Link href={`/admin/vps/${id}/credits`} className="font-medium text-blue-700 underline">Credits history</Link>.
+                </p>
+              )}
             </div>
           </section>
         </div>

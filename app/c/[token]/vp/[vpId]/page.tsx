@@ -34,6 +34,7 @@ import {
   zonedToInstant,
   type DayLog,
 } from "@/lib/schedule";
+import { inCurrentPeriod } from "@/lib/leave-period";
 import { isUuid } from "@/lib/validation";
 import { DecideBox } from "../../widgets";
 
@@ -73,6 +74,7 @@ export default async function ClientVpPage({
   const fullDay = scheduledMinutes(schedule);
   // every pending request counts (also types that do not use credits, e.g. Holiday Off)
   const pendingDays = leave.requests.filter((r) => r.status === "pending").reduce((n, r) => n + Number(r.days), 0);
+  const shownRequests = inCurrentPeriod(leave.requests, leave.period_start); // earlier periods stay with VP Care in the history
   const leaveDates = expandLeaveDates(leave.requests, schedule.workDays);
 
   const today = localDateKey(now, tz);
@@ -239,14 +241,14 @@ export default async function ClientVpPage({
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${progress}%` }} /></div>
             </div>
 
-            {leave.requests.length > 0 && (
+            {shownRequests.length > 0 && (
               <div className="overflow-x-auto border-t border-slate-100">
                 <table className="w-full min-w-[34rem] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-gray-600">
                     <tr><th className="px-5 py-3">Date range</th><th className="px-3 py-3">Type</th><th className="px-3 py-3">Days</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Requested</th></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {leave.requests.map((r) => (
+                    {shownRequests.map((r) => (
                       <tr key={r.id} className="align-top">
                         <td className="px-5 py-4">
                           <div className="font-medium">{rangeLabel(r.start_date, r.end_date)}</div>

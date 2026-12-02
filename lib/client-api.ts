@@ -48,7 +48,7 @@ export type ClientLeaveRequest = {
   attachment_count: number;
 };
 
-export type ClientLeave = { vp_id: string; year: number; total: number; used: number; pending: number; remaining: number; requests: ClientLeaveRequest[] };
+export type ClientLeave = { vp_id: string; year: number; period_start?: string | null; total: number; used: number; pending: number; remaining: number; requests: ClientLeaveRequest[] };
 export type ClientNotification = { id: string; title: string; body: string | null; created_at: string; read: boolean };
 
 export const scheduleOfVp = (v: Pick<ClientVp, "timezone" | "work_days" | "shift_start" | "shift_end">): VpSchedule => ({
