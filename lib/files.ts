@@ -10,9 +10,8 @@ import path from "node:path";
 import sharp from "sharp";
 
 export const BUCKET = "hirevp-files";
-export const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // what an admin may upload as a photo or logo
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-export const MAX_ATTACHMENTS = 5;
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_IMAGE_BYTES, MAX_IMAGE_MB } from "./upload-limits";
+export { MAX_ATTACHMENTS, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_ATTACHMENTS_TOTAL_MB } from "./upload-limits";
 
 export type FileStore = {
   put(key: string, bytes: Buffer, contentType: string): Promise<void>;
@@ -79,7 +78,7 @@ export type ImageResult = { ok: true; bytes: Buffer } | { ok: false; error: stri
 // Photos and logos: checked by their real content (not the file name), resized, EXIF/GPS removed, saved as WebP
 export async function processImage(input: Buffer): Promise<ImageResult> {
   if (input.length === 0) return { ok: false, error: "Choose an image file." };
-  if (input.length > MAX_IMAGE_BYTES) return { ok: false, error: "That image is too large (8 MB at most)." };
+  if (input.length > MAX_IMAGE_BYTES) return { ok: false, error: `That image is too large (${MAX_IMAGE_MB} MB at most). Choose a smaller one.` };
   try {
     const image = sharp(input, { limitInputPixels: 40_000_000, failOn: "error" });
     const meta = await image.metadata();
@@ -111,7 +110,7 @@ export function checkAttachment(fileName: string, bytes: Buffer): AttachmentChec
   // no path parts, no odd characters, no ".." (the storage refuses keys containing it), and no leading dot
   const name = path.basename(String(fileName)).replace(/[^A-Za-z0-9._ -]/g, "_").replace(/\.{2,}/g, ".").replace(/^\.+/, "").slice(0, 100) || "file";
   if (bytes.length === 0) return { ok: false, error: `"${name}" is empty.` };
-  if (bytes.length > MAX_ATTACHMENT_BYTES) return { ok: false, error: `"${name}" is larger than 10 MB.` };
+  if (bytes.length > MAX_ATTACHMENT_BYTES) return { ok: false, error: `"${name}" is larger than ${MAX_ATTACHMENT_MB} MB.` };
   const lower = name.toLowerCase();
   const isWebp = bytes.length > 12 && bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP";
   if (isWebp) return { ok: true, mime: "image/webp", name };

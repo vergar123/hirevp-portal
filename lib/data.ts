@@ -175,7 +175,11 @@ const VP_COLUMNS =
 export async function loadVpDirectory(now: Date): Promise<VpWithStatus[]> {
   const supabase = await createClient();
 
-  const vpRows = await fetchAll<Raw>((from, to) =>
+  // the four reads do not depend on each other: run them together (one round trip of waiting instead of four)
+  const since = new Date(now.getTime() - STATUS_LOOKBACK_DAYS * 86_400_000).toISOString();
+  const dayKey = localDateKey(now, "UTC");
+  const [vpRows, sessionRows, leaveRows, breakRows] = await Promise.all([
+  fetchAll<Raw>((from, to) =>
     supabase
       .from("vps")
       .select(VP_COLUMNS)
@@ -185,10 +189,8 @@ export async function loadVpDirectory(now: Date): Promise<VpWithStatus[]> {
       .order("full_name")
       .order("id")
       .range(from, to) as unknown as Page<Raw>
-  );
-
-  const since = new Date(now.getTime() - STATUS_LOOKBACK_DAYS * 86_400_000).toISOString();
-  const sessionRows = await fetchAll<Raw>((from, to) =>
+  ),
+  fetchAll<Raw>((from, to) =>
     supabase
       .from("attendance_records")
       .select("vp_id, clock_in_at, clock_out_at, client_id, no_clock_out")
@@ -196,17 +198,8 @@ export async function loadVpDirectory(now: Date): Promise<VpWithStatus[]> {
       .order("clock_in_at")
       .order("id")
       .range(from, to) as unknown as Page<Raw>
-  );
-
-  const byVp = new Map<string, Session[]>();
-  for (const r of sessionRows) {
-    const key = String(r.vp_id);
-    byVp.set(key, [...(byVp.get(key) ?? []), toSession(r)]);
-  }
-
-  // Approved time off around today, and who is on a break right now
-  const dayKey = localDateKey(now, "UTC");
-  const leaveRows = await fetchAll<Raw>((from, to) =>
+  ),
+  fetchAll<Raw>((from, to) =>
     supabase
       .from("leave_requests")
       .select("vp_id, start_date, end_date, status")
@@ -216,20 +209,29 @@ export async function loadVpDirectory(now: Date): Promise<VpWithStatus[]> {
       .order("start_date")
       .order("id")
       .range(from, to) as unknown as Page<Raw>
-  );
-  const leaveByVp = new Map<string, { start_date: string; end_date: string; status: string }[]>();
-  for (const r of leaveRows) {
-    const key = String(r.vp_id);
-    leaveByVp.set(key, [...(leaveByVp.get(key) ?? []), { start_date: String(r.start_date), end_date: String(r.end_date), status: "approved" }]);
-  }
-  const breakRows = await fetchAll<Raw>((from, to) =>
+  ),
+  fetchAll<Raw>((from, to) =>
     supabase
       .from("attendance_breaks")
       .select("id, attendance_records(vp_id)")
       .is("ended_at", null)
       .order("id")
       .range(from, to) as unknown as Page<Raw>
-  );
+  ),
+  ]);
+
+  const byVp = new Map<string, Session[]>();
+  for (const r of sessionRows) {
+    const key = String(r.vp_id);
+    byVp.set(key, [...(byVp.get(key) ?? []), toSession(r)]);
+  }
+
+  // Approved time off around today, and who is on a break right now (read above)
+  const leaveByVp = new Map<string, { start_date: string; end_date: string; status: string }[]>();
+  for (const r of leaveRows) {
+    const key = String(r.vp_id);
+    leaveByVp.set(key, [...(leaveByVp.get(key) ?? []), { start_date: String(r.start_date), end_date: String(r.end_date), status: "approved" }]);
+  }
   const onBreak = new Set<string>();
   for (const b of breakRows) for (const rec of asArray(b.attendance_records as Raw | Raw[] | null)) onBreak.add(String(rec.vp_id));
 

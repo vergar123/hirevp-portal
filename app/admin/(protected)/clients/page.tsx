@@ -4,7 +4,7 @@ import { loadClients, loadVpDirectory, type ClientRecord, type VpWithStatus } fr
 import { clockLabel } from "@/lib/schedule";
 import { chipFromStatus, type ChipTone } from "@/lib/vp-display";
 import { Avatar } from "@/app/_components/avatar";
-import { LiveSearch } from "@/app/_components/live-search";
+import { InstantSearch, ListBody, QLink, SearchBox } from "@/app/_components/instant-search";
 import { LoadError } from "../load-error";
 import { ClientModal } from "./client-modal";
 
@@ -69,27 +69,17 @@ export default async function ClientsPage({
   }
   const directory = new Map(vpDirectory.map((v) => [v.id, v]));
 
-  const needle = q.toLowerCase();
-  const filtered = needle
-    ? all.filter(
-        (c) =>
-          c.company_name.toLowerCase().includes(needle) || (c.contact_name ?? "").toLowerCase().includes(needle)
-      )
-    : all;
+  // the search text and the paging are done in the browser (instant)
+  const filtered = all;
   const sorted = [...filtered].sort((a, b) => {
     const av = sortKey === "client" ? (a.contact_name ?? a.company_name) : a.company_name;
     const bv = sortKey === "client" ? (b.contact_name ?? b.company_name) : b.company_name;
     return ascending ? av.localeCompare(bv) : bv.localeCompare(av);
   });
 
-  const total = sorted.length;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const requestedPage = Math.max(1, Math.floor(Number(first(sp.page))) || 1);
-  const page = Math.min(requestedPage, totalPages);
-  const from = (page - 1) * PAGE_SIZE;
-  const rows = sorted.slice(from, from + PAGE_SIZE);
+  const initialPage = Math.max(1, Math.floor(Number(first(sp.page))) || 1);
 
-  const base: ListParams = { q, sort: sortKey, dir, page };
+  const base: ListParams = { q: "", sort: sortKey, dir, page: 1 }; // links never carry the search text (the browser adds it)
 
   // The modal is driven by the URL: ?new=1 opens "Add", ?edit=ID opens "Edit"
   const editing = first(sp.edit) ? all.find((c) => c.id === first(sp.edit)) : undefined;
@@ -97,81 +87,13 @@ export default async function ClientsPage({
   const modalOpen = isNew || Boolean(editing);
 
   const sortHref = (key: SortKey) =>
-    buildHref({ q, sort: key, dir: sortKey === key && ascending ? "desc" : "asc", page: 1 });
+    buildHref({ q: "", sort: key, dir: sortKey === key && ascending ? "desc" : "asc", page: 1 });
   const arrow = (key: SortKey) => (sortKey === key ? (ascending ? " ▲" : " ▼") : "");
   const GRID = "grid grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,3fr)_auto] gap-4";
   const pagerLink = "rounded-lg border border-blue-200 px-3 py-1.5 text-blue-700 transition hover:bg-blue-50";
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-            {ADMIN_TIMEZONE_LABEL}: {clockLabel(now, ADMIN_TIMEZONE)}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <LiveSearch
-            path="/admin/clients"
-            defaultValue={q}
-            placeholder="Search client or company"
-            ariaLabel="Search clients"
-            keep={{ ...(sortKey !== "client" ? { sort: sortKey } : {}), ...(dir !== "asc" ? { dir } : {}) }}
-          />
-          <Link
-            href={buildHref(base, { new: "1" })}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
-          >
-            <span aria-hidden="true" className="text-base leading-none">+</span>
-            Add new client
-          </Link>
-        </div>
-      </div>
-
-      <ul className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-gray-600">
-        <li className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-green-600" /> Clocked in
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-red-600" /> Not clocked in, past schedule
-        </li>
-        <li className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-gray-300" /> Clocked out / not scheduled yet
-        </li>
-      </ul>
-
-      {rows.length === 0 && (
-        <p className="text-sm text-gray-600">
-          {q ? (
-            <>
-              No clients match &quot;{q}&quot;.{" "}
-              <Link href="/admin/clients" className="text-blue-700 underline">
-                Clear search
-              </Link>
-            </>
-          ) : (
-            "No clients yet."
-          )}
-        </p>
-      )}
-
-      {rows.length > 0 && (
-        <div className="space-y-2">
-          <div
-            className={`${GRID} rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-600`}
-          >
-            <Link href={sortHref("client")} className="transition hover:text-blue-700">
-              Client{arrow("client")}
-            </Link>
-            <Link href={sortHref("company")} className="transition hover:text-blue-700">
-              Company{arrow("company")}
-            </Link>
-            <span>Virtual professionals</span>
-            <span />
-          </div>
-
-          {rows.map((c) => (
+  const items = sorted.map((c) => {
+    const node = (
             // No border: a soft tinted card that turns light blue (with a lift) on hover, and the
             // whole row opens the client. The name is a link stretched over the row (after:inset-0).
             // Things that must stay clickable on top (VP chips, Edit) get `relative z-10`.
@@ -253,27 +175,67 @@ export default async function ClientsPage({
                 Edit
               </Link>
             </div>
-          ))}
+          );
+    const text = [c.company_name, c.contact_name ?? ""].join(" ").toLowerCase();
+    return { key: c.id, text, node };
+  });
 
-          <div className="flex items-center justify-between pt-2 text-sm text-gray-600">
-            <span>
-              Showing {from + 1}-{from + rows.length} of {total}
-            </span>
-            <div className="flex gap-2">
-              {page > 1 && (
-                <Link href={buildHref({ ...base, page: page - 1 })} className={pagerLink}>
-                  Previous
-                </Link>
-              )}
-              {page < totalPages && (
-                <Link href={buildHref({ ...base, page: page + 1 })} className={pagerLink}>
-                  Next
-                </Link>
-              )}
-            </div>
-          </div>
+  return (
+    <InstantSearch initialQ={q} initialPage={initialPage}>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+            {ADMIN_TIMEZONE_LABEL}: {clockLabel(now, ADMIN_TIMEZONE)}
+          </span>
         </div>
-      )}
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchBox placeholder="Search client or company" ariaLabel="Search clients" />
+          <Link
+            href={buildHref(base, { new: "1" })}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
+          >
+            <span aria-hidden="true" className="text-base leading-none">+</span>
+            Add new client
+          </Link>
+        </div>
+      </div>
+
+      <ul className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-gray-600">
+        <li className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-green-600" /> Clocked in
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-red-600" /> Not clocked in, past schedule
+        </li>
+        <li className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-gray-300" /> Clocked out / not scheduled yet
+        </li>
+      </ul>
+
+      <ListBody
+        items={items}
+        pageSize={PAGE_SIZE}
+        noun="clients"
+        pagerClassName={pagerLink}
+        header={
+          <div
+            className={`${GRID} rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-600`}
+          >
+            <QLink href={sortHref("client")} className="transition hover:text-blue-700">
+              Client{arrow("client")}
+            </QLink>
+            <QLink href={sortHref("company")} className="transition hover:text-blue-700">
+              Company{arrow("company")}
+            </QLink>
+            <span>Virtual professionals</span>
+            <span />
+          </div>
+        }
+        noItemsText="No clients yet."
+        noMatchText="No clients match your search."
+      />
 
       <ClientModal
         key={editing ? editing.id : isNew ? "new" : "closed"}
@@ -295,5 +257,6 @@ export default async function ClientsPage({
         }
       />
     </div>
+    </InstantSearch>
   );
 }

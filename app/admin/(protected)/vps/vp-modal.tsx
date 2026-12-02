@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_IMAGE_BYTES, MAX_IMAGE_MB } from "@/lib/upload-limits";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { initialsOf } from "@/app/_components/avatar";
@@ -150,7 +151,7 @@ export function VpModal({
             {preview && !removePhoto && <button type="button" onClick={() => { setRemovePhoto(true); setPhoto(null); }} className="ml-3 cursor-pointer text-red-600 hover:underline">Remove</button>}
             <div className="mt-1 text-xs text-gray-500">JPG, PNG or WebP. Only admins can change it.</div>
           </div>
-          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; setPhoto(f); setRemovePhoto(false); if (f) setPreview(URL.createObjectURL(f)); }} />
+          <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => { const f = e.target.files?.[0] ?? null; if (f && f.size > MAX_IMAGE_BYTES) { e.target.value = ""; setError(`That image is too large (${MAX_IMAGE_MB} MB at most). Choose a smaller one.`); return; } setPhoto(f); setRemovePhoto(false); if (f) setPreview(URL.createObjectURL(f)); }} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

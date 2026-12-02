@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
 import { Avatar } from "@/app/_components/avatar";
-import { LiveSearch } from "@/app/_components/live-search";
+import { InstantSearch, ListBody, QLink, SearchBox } from "@/app/_components/instant-search";
 import { loadAlerts, loadClients, loadVpDirectory, type AdminAlert, type VpWithStatus } from "@/lib/data";
 import { formatHHMM } from "@/lib/duration";
 import { clockLabel, type VpKind } from "@/lib/schedule";
@@ -161,18 +161,8 @@ export default async function VpsPage({
   const alertsByVp = new Map<string, AdminAlert[]>();
   for (const a of alerts) alertsByVp.set(a.vp_id, [...(alertsByVp.get(a.vp_id) ?? []), a]);
   const attentionCount = allRows.filter((r) => needsAttention(r.live.kind)).length;
-  const needle = q.toLowerCase();
-
-  const filtered = allRows.filter((r) => {
-    if (attention && !needsAttention(r.live.kind)) return false;
-    if (!needle) return true;
-    return (
-      r.full_name.toLowerCase().includes(needle) ||
-      r.clients.some(
-        (c) => (c.contact_name ?? "").toLowerCase().includes(needle) || c.company_name.toLowerCase().includes(needle)
-      )
-    );
-  });
+  // the search text and the paging are done in the browser (instant); the server only applies the attention filter
+  const filtered = attention ? allRows.filter((r) => needsAttention(r.live.kind)) : allRows;
 
   const sign = ascending ? 1 : -1;
   const sorted = [...filtered].sort((a, b) => {
@@ -182,14 +172,9 @@ export default async function VpsPage({
     return sign * byName;
   });
 
-  const total = sorted.length;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const requestedPage = Math.max(1, Math.floor(Number(first(sp.page))) || 1);
-  const page = Math.min(requestedPage, totalPages);
-  const from = (page - 1) * PAGE_SIZE;
-  const rows = sorted.slice(from, from + PAGE_SIZE);
+  const initialPage = Math.max(1, Math.floor(Number(first(sp.page))) || 1);
 
-  const base: ListParams = { q, sort: sortKey, dir, page, attention };
+  const base: ListParams = { q: "", sort: sortKey, dir, page: 1, attention }; // links never carry the search text (the browser adds it)
   const sortHref = (key: SortKey) =>
     buildHref(base, { sort: key, dir: sortKey === key && ascending ? "desc" : "asc", page: 1 });
   const arrow = (key: SortKey) => (sortKey === key ? (ascending ? " ▲" : " ▼") : "");
@@ -199,94 +184,14 @@ export default async function VpsPage({
   const GRID = `grid grid-cols-1 gap-3 ${COLS}`;
   const pagerLink = "rounded-lg border border-blue-200 px-3 py-1.5 text-blue-700 transition hover:bg-blue-50";
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Virtual professionals</h1>
-          <span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-            {ADMIN_TIMEZONE_LABEL}: {clockLabel(now, ADMIN_TIMEZONE)}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={buildHref(base, { attention: !attention, page: 1 })}
-            aria-pressed={attention}
-            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition ${
-              attention
-                ? "border-red-600 bg-red-600 text-white hover:bg-red-700"
-                : "border-red-300 bg-white text-red-700 hover:bg-red-50"
-            }`}
-          >
-            Needs attention
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs ${
-                attention ? "bg-white text-red-700" : "bg-red-100 text-red-700"
-              }`}
-            >
-              {attentionCount}
-            </span>
-          </Link>
-          <Link
-            href={buildHref({ q, sort: sortKey, dir, page, attention }, {}, { new: "1" })}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
-          >
-            <span aria-hidden="true" className="text-base leading-none">+</span>
-            Add new VP
-          </Link>
-          <LiveSearch
-            path="/admin/vps"
-            defaultValue={q}
-            placeholder="Search VP or client"
-            ariaLabel="Search virtual professionals"
-            keep={{ ...(attention ? { attention: "1" } : {}), ...(sortKey !== "vp" ? { sort: sortKey } : {}), ...(dir !== "asc" ? { dir } : {}) }}
-          />
-        </div>
-      </div>
-
-      {rows.length === 0 && (
-        <p className="text-sm text-gray-600">
-          {q || attention ? (
-            <>
-              No virtual professionals match.{" "}
-              <Link href="/admin/vps" className="text-blue-700 underline">
-                Clear filters
-              </Link>
-            </>
-          ) : (
-            "No virtual professionals yet."
-          )}
-        </p>
-      )}
-
-      {rows.length > 0 && (
-        <div className="space-y-2">
-          <div
-            className={`hidden lg:grid ${COLS} rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-600`}
-          >
-            <Link href={sortHref("vp")} className="transition hover:text-blue-700">
-              Virtual professional{arrow("vp")}
-            </Link>
-            <span>Clients</span>
-            <div className="flex">
-              <Link href={sortHref("status")} className="flex-1 transition hover:text-blue-700">
-                Status{arrow("status")}
-              </Link>
-              <Link href={sortHref("hours")} className="w-28 text-center transition hover:text-blue-700">
-                Hours{arrow("hours")}
-              </Link>
-            </div>
-            <span>Follow-up</span>
-          </div>
-
-          {rows.map((row) => {
+  const items = sorted.map((row) => {
             const d = row.live;
             const whatsapp = needsAttention(d.kind) ? followUpLink(row) : null;
             const onBreak = Boolean(d.onBreak) && (d.kind === "ontime" || d.kind === "late");
             const pill = onBreak ? BREAK_PILL : PILL[d.kind];
             const rowAlerts = alertsByVp.get(row.id) ?? [];
 
-            return (
+            const node = (
               // No border: a soft tinted card that turns light blue (with a lift) on hover.
               // The whole row opens the VP's profile: the name is a link stretched over the row
               // (after:inset-0). Things that must stay hoverable/clickable on top get `relative z-10`.
@@ -380,28 +285,80 @@ export default async function VpsPage({
                 </div>
               </div>
             );
-          })}
+            const text = [row.full_name, ...row.clients.flatMap((c) => [c.company_name, c.contact_name ?? ""])].join(" ").toLowerCase();
+            return { key: row.id, text, node };
+  });
 
-          <div className="flex items-center justify-between pt-2 text-sm text-gray-600">
-            <span>
-              Showing {from + 1}-{from + rows.length} of {total}
-            </span>
-            <div className="flex gap-2">
-              {page > 1 && (
-                <Link href={buildHref(base, { page: page - 1 })} className={pagerLink}>
-                  Previous
-                </Link>
-              )}
-              {page < totalPages && (
-                <Link href={buildHref(base, { page: page + 1 })} className={pagerLink}>
-                  Next
-                </Link>
-              )}
-            </div>
-          </div>
+  return (
+    <InstantSearch initialQ={q} initialPage={initialPage}>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Virtual professionals</h1>
+          <span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+            {ADMIN_TIMEZONE_LABEL}: {clockLabel(now, ADMIN_TIMEZONE)}
+          </span>
         </div>
-      )}
+        <div className="flex flex-wrap items-center gap-2">
+          <QLink
+            href={buildHref(base, { attention: !attention, page: 1 })}
+            aria-pressed={attention}
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition ${
+              attention
+                ? "border-red-600 bg-red-600 text-white hover:bg-red-700"
+                : "border-red-300 bg-white text-red-700 hover:bg-red-50"
+            }`}
+          >
+            Needs attention
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                attention ? "bg-white text-red-700" : "bg-red-100 text-red-700"
+              }`}
+            >
+              {attentionCount}
+            </span>
+          </QLink>
+          <Link
+            href={buildHref(base, {}, { new: "1" })}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700"
+          >
+            <span aria-hidden="true" className="text-base leading-none">+</span>
+            Add new VP
+          </Link>
+          <SearchBox placeholder="Search VP or client" ariaLabel="Search virtual professionals" />
+        </div>
+      </div>
+
+      <ListBody
+        items={items}
+        pageSize={PAGE_SIZE}
+        noun="VPs"
+        pagerClassName={pagerLink}
+        header={
+          <div
+            className={`hidden lg:grid ${COLS} rounded-xl bg-slate-100 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-gray-600`}
+          >
+            <QLink href={sortHref("vp")} className="transition hover:text-blue-700">
+              Virtual professional{arrow("vp")}
+            </QLink>
+            <span>Clients</span>
+            <div className="flex">
+              <QLink href={sortHref("status")} className="flex-1 transition hover:text-blue-700">
+                Status{arrow("status")}
+              </QLink>
+              <QLink href={sortHref("hours")} className="w-28 text-center transition hover:text-blue-700">
+                Hours{arrow("hours")}
+              </QLink>
+            </div>
+            <span>Follow-up</span>
+          </div>
+        }
+        noItemsText="No virtual professionals yet."
+        noMatchText="No virtual professionals match."
+        emptyExtra={attention ? <QLink href="/admin/vps" className="ml-2 text-blue-700 underline">Clear filters</QLink> : undefined}
+      />
       {isNew && <VpModal key="new" open closeHref={buildHref(base)} clients={clientOptions} zones={getTimeZones()} />}
     </div>
+    </InstantSearch>
   );
 }

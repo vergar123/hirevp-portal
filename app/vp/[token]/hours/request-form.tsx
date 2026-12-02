@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_MB, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_ATTACHMENTS_TOTAL_MB } from "@/lib/upload-limits";
 import { startTransition, useActionState, useRef, useState } from "react";
 import { CalendarIcon, InfoIcon, UploadIcon } from "../../../admin/(protected)/icons";
 import { requestLeaveAction, type Result } from "../actions";
@@ -22,8 +23,9 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
     const next = Array.from(list ?? []);
     setFileError(null);
     if (next.length > 5) return setFileError("You can attach up to 5 files.");
-    const big = next.find((f) => f.size > 10 * 1024 * 1024);
-    if (big) return setFileError(`"${big.name}" is larger than 10 MB.`);
+    const big = next.find((f) => f.size > MAX_ATTACHMENT_BYTES);
+    if (big) return setFileError(`"${big.name}" is larger than ${MAX_ATTACHMENT_MB} MB.`);
+    if (next.reduce((n, f) => n + f.size, 0) > MAX_ATTACHMENTS_TOTAL_BYTES) return setFileError(`The files are too big together (${MAX_ATTACHMENTS_TOTAL_MB} MB at most in total).`);
     setFiles(next);
   }
 
@@ -88,7 +90,7 @@ export function RequestLeaveForm({ token, types, minDate }: { token: string; typ
           className="flex w-full cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-slate-300 px-4 py-6 text-center text-sm text-gray-600 transition hover:border-blue-400 hover:bg-blue-50"
         >
           <UploadIcon className="h-6 w-6 text-gray-400" />
-          Click to browse. Max 5 files, 10MB each.
+          Click to browse. Max 5 files, {MAX_ATTACHMENTS_TOTAL_MB} MB in total.
           <span className="text-xs text-gray-400">Images, PDF, DOC, DOCX</span>
         </button>
         <input

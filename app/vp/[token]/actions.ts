@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { appOrigin } from "@/lib/app-url";
 import { sendEmail, listFromEnv } from "@/lib/email";
-import { MAX_ATTACHMENTS, checkAttachment, getStore, newAttachmentKey } from "@/lib/files";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_ATTACHMENTS_TOTAL_MB, checkAttachment, getStore, newAttachmentKey } from "@/lib/files";
 import { isPlausibleToken } from "@/lib/token";
 import { vpErrorMessage, vpRpc, type VpOverview } from "@/lib/vp-api";
 
@@ -80,6 +80,7 @@ export async function requestLeaveAction(token: string, _prev: Result, formData:
   // Check every file BEFORE creating the request, so a bad file never leaves a half-made request
   const files = (formData.getAll("files") as File[]).filter((f) => f && typeof f.arrayBuffer === "function" && f.size > 0);
   if (files.length > MAX_ATTACHMENTS) return { error: `You can attach up to ${MAX_ATTACHMENTS} files.` };
+  if (files.reduce((n, f) => n + f.size, 0) > MAX_ATTACHMENTS_TOTAL_BYTES) return { error: `The files are too big together (${MAX_ATTACHMENTS_TOTAL_MB} MB at most in total).` };
   const checked: { name: string; mime: string; bytes: Buffer }[] = [];
   for (const f of files) {
     const bytes = Buffer.from(await f.arrayBuffer());

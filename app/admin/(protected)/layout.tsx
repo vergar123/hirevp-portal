@@ -21,20 +21,18 @@ export default async function ProtectedAdminLayout({
   } = await supabase.auth.getUser();
   if (!user) redirect("/admin/login");
 
-  const { data: profile } = await supabase
-    .from("admin_profiles")
-    .select("full_name, role")
-    .eq("id", user.id)
-    .maybeSingle();
+  // the admin check and the bell count do not depend on each other: ask both at once
+  // (a failure of the bell never blocks the page; the layout still stops anyone who is not an admin)
+  const [{ data: profile }, alertCount] = await Promise.all([
+    supabase.from("admin_profiles").select("full_name, role").eq("id", user.id).maybeSingle(),
+    loadAlerts()
+      .then((a) => a.length)
+      .catch((e) => {
+        console.error("Could not load the admin alerts:", e);
+        return 0;
+      }),
+  ]);
   if (!profile) redirect("/admin/login");
-
-  // the bell: how many things need the admin (delete requests, 1-year resets, 3-month credits). A failure here never blocks the page.
-  let alertCount = 0;
-  try {
-    alertCount = (await loadAlerts()).length;
-  } catch (e) {
-    console.error("Could not load the admin alerts:", e);
-  }
 
   return (
     <div className="min-h-screen bg-white">

@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_IMAGE_BYTES, MAX_IMAGE_MB } from "@/lib/upload-limits";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { saveClientAction } from "./client-actions";
@@ -149,6 +150,11 @@ export function ClientModal({ open, closeHref, vps, initial }: Props) {
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0] ?? null;
+                  if (f && f.size > MAX_IMAGE_BYTES) {
+                    e.target.value = "";
+                    setError(`That image is too large (${MAX_IMAGE_MB} MB at most). Choose a smaller one.`);
+                    return;
+                  }
                   setLogoFile(f);
                   setRemoveLogo(false);
                   if (f) setLogoPreview(URL.createObjectURL(f));
