@@ -577,6 +577,8 @@ export async function loadAdmins(): Promise<AdminRecord[]> {
 
 export type AdminAlert = {
   kind: "delete_request" | "reset_due" | "credits_due";
+  key: string;
+  dismissed: boolean; // the calling admin pressed X on it
   vp_id: string;
   vp_name: string;
   request_id?: string;

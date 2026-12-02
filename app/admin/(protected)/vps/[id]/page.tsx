@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
+import { DismissButton } from "../../notifications/dismiss-button";
 import { loadAlerts, loadVpEntries, loadVpProfile, type TimeEntry } from "@/lib/data";
 import { formatMinutesHHMM } from "@/lib/duration";
 import {
@@ -130,7 +131,7 @@ export default async function VpProfilePage({
   let vpAlerts: Awaited<ReturnType<typeof loadAlerts>> = [];
   try {
     [profile, vpAlerts] = await Promise.all([loadVpProfile(id, now, first(sp.week)), loadAlerts()]);
-    vpAlerts = vpAlerts.filter((a) => a.vp_id === id);
+    vpAlerts = vpAlerts.filter((a) => a.vp_id === id && !a.dismissed);
   } catch (error) {
     return <LoadError error={error} />;
   }
@@ -256,6 +257,7 @@ export default async function VpProfilePage({
             <div key={a.kind + (a.request_id ?? "")} className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
               <span className="font-semibold">{a.title}</span>
               <span className="text-red-800">{a.body}</span>
+              <DismissButton alertKey={a.key} className="text-red-800" />
             </div>
           ))}
         </div>

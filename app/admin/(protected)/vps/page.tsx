@@ -159,7 +159,7 @@ export default async function VpsPage({
   }
 
   const alertsByVp = new Map<string, AdminAlert[]>();
-  for (const a of alerts) alertsByVp.set(a.vp_id, [...(alertsByVp.get(a.vp_id) ?? []), a]);
+  for (const a of alerts.filter((x) => !x.dismissed)) alertsByVp.set(a.vp_id, [...(alertsByVp.get(a.vp_id) ?? []), a]);
   const attentionCount = allRows.filter((r) => needsAttention(r.live.kind)).length;
   // the search text and the paging are done in the browser (instant); the server only applies the attention filter
   const filtered = attention ? allRows.filter((r) => needsAttention(r.live.kind)) : allRows;

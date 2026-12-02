@@ -26,7 +26,7 @@ export default async function ProtectedAdminLayout({
   const [{ data: profile }, alertCount] = await Promise.all([
     supabase.from("admin_profiles").select("full_name, role").eq("id", user.id).maybeSingle(),
     loadAlerts()
-      .then((a) => a.length)
+      .then((a) => a.filter((x) => !x.dismissed).length)
       .catch((e) => {
         console.error("Could not load the admin alerts:", e);
         return 0;
