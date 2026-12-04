@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
 import { DismissButton } from "../../notifications/dismiss-button";
-import { loadAlerts, loadVpEntries, loadVpProfile, type TimeEntry } from "@/lib/data";
+import { loadAlerts, loadLeaveTypes, loadVpEntries, loadVpProfile, type TimeEntry } from "@/lib/data";
 import { formatMinutesHHMM } from "@/lib/duration";
 import {
   addDaysKey,
@@ -43,6 +43,7 @@ import { loadClients } from "@/lib/data";
 import { decryptToken } from "@/lib/token";
 import { getTimeZones } from "@/lib/validation";
 import { ArchiveDialog } from "@/app/admin/archive-dialog";
+import { AddLeave } from "./add-leave";
 import { CreditControls } from "./credit-controls";
 import { DayCell } from "./day-cell";
 import { EntriesForm } from "./entries-form";
@@ -129,8 +130,9 @@ export default async function VpProfilePage({
   const now = new Date();
   let profile;
   let vpAlerts: Awaited<ReturnType<typeof loadAlerts>> = [];
+  let leaveTypes: Awaited<ReturnType<typeof loadLeaveTypes>> = [];
   try {
-    [profile, vpAlerts] = await Promise.all([loadVpProfile(id, now, first(sp.week)), loadAlerts()]);
+    [profile, vpAlerts, leaveTypes] = await Promise.all([loadVpProfile(id, now, first(sp.week)), loadAlerts(), loadLeaveTypes()]);
     vpAlerts = vpAlerts.filter((a) => a.vp_id === id && !a.dismissed);
   } catch (error) {
     return <LoadError error={error} />;
@@ -494,6 +496,7 @@ export default async function VpProfilePage({
             <div className="flex items-center justify-between p-5">
               <h2 className="text-xl font-semibold">Time off <span className="text-sm font-normal text-gray-500">since {usDate(leave.period_start ?? vp.hiredOn)}</span></h2>
               <div className="flex flex-wrap items-center gap-2">
+                {vp.timeOffEnabled && <AddLeave vpId={id} vpName={vp.full_name} types={leaveTypes} />}
                 <CreditControls vpId={id} vpName={vp.full_name} total={leave.total} used={leave.used} />
                 <Link
                   href={`/admin/vps/${id}/credits`}

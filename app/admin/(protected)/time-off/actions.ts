@@ -126,3 +126,32 @@ function revalidateLeave(vpId: string) {
   revalidatePath(`/admin/vps/${vpId}`);
   revalidatePath(`/admin/vps/${vpId}/credits`);
 }
+
+// The admin files time off for a VP: approved right away, with the note "FILED by ADMIN"
+const FILE_LEAVE_MESSAGE_CODES = new Set(["22023", "PT403", "PT409", "23P01"]); // these carry a message written for the admin
+export async function fileLeaveForVpAction(input: {
+  vpId: string; typeId: string; start: string; end: string; half: boolean; payKind: string | null; note: string;
+}): Promise<Result> {
+  const admin = await adminSession();
+  if (!admin) return { error: "Please sign in again." };
+  if (!isUuid(input.vpId) || !isUuid(input.typeId)) return { error: "VP or type not found." };
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!iso.test(input.start) || !iso.test(input.end)) return { error: "Pick a start date and an end date." };
+  if (input.end < input.start) return { error: "The end date must not be before the start date." };
+  if (input.half && input.start !== input.end) return { error: "A half day must be a single day." };
+  if (input.payKind !== null && input.payKind !== "paid" && input.payKind !== "unpaid") return { error: "Choose Paid or Unpaid." };
+  const note = String(input.note ?? "").trim();
+  if (note.length > 900) return { error: "The note is too long (900 characters at most)." };
+
+  const { error } = await admin.supabase.rpc("admin_file_leave", {
+    p_vp_id: input.vpId, p_type_id: input.typeId, p_start: input.start, p_end: input.end,
+    p_note: note || null, p_half: input.half, p_pay_kind: input.payKind,
+  });
+  if (error) {
+    console.error("fileLeaveForVpAction failed:", error.code, error.message);
+    const msg = error.message ? error.message.charAt(0).toUpperCase() + error.message.slice(1) + "." : "";
+    return { error: FILE_LEAVE_MESSAGE_CODES.has(error.code ?? "") && msg ? msg : dbMessage(error, "Could not file the time off.") };
+  }
+  revalidateLeave(input.vpId);
+  return { error: null };
+}

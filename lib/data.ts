@@ -318,6 +318,18 @@ export async function loadVpProfile(id: string, now: Date, requestedWeek: string
   return { vp, sessions, live, lowerBound, today, viewStart, thisWeekStart, leave, leaveDates, link };
 }
 
+/* ------------------------------ Time-off types ------------------------------ */
+
+export type LeaveTypeOption = { id: string; name: string; pay_kind: "paid" | "unpaid" | "client_choice"; counts_against_balance: boolean };
+
+// The active types of time off (for the "Add time off" form of an admin)
+export async function loadLeaveTypes(): Promise<LeaveTypeOption[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("leave_types").select("id, name, pay_kind, counts_against_balance").eq("is_active", true).order("sort_order");
+  if (error) throw new DataError(error.message, error.code);
+  return (data ?? []) as LeaveTypeOption[];
+}
+
 /* ------------------------------ Clients ------------------------------ */
 
 export async function loadClients(): Promise<ClientRecord[]> {
