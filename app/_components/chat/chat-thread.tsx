@@ -284,7 +284,7 @@ export function ChatThread({
   const isAnn = conv.kind === "announcement";
   const readOnly = isAnn && me.kind !== "admin"; // VPs only read announcements (and react)
   const otherOnline = !!conv.other.last_seen && nowMs - new Date(conv.other.last_seen).getTime() < ONLINE_WINDOW_MS;
-  const subtitle = isAnn ? (readOnly ? "From VP Care" : "Sent to all active VPs") : presenceText(otherOnline, conv.other.last_seen, nowMs);
+  const subtitle = isAnn ? (readOnly ? "From VP Care" : "Active Virtual Professional(s)") : presenceText(otherOnline, conv.other.last_seen, nowMs);
   const lastMineSeq = messages.reduce((n, m) => (isMine(m) && !m.deleted && m.seq > n ? m.seq : n), 0);
   const canManage = (m: ChatMessage) => isMine(m) || (isAnn && me.kind === "admin"); // any admin can fix an announcement
   const newestSeq = messages.reduce((n, m) => (!m.deleted && m.seq > n ? m.seq : n), 0);

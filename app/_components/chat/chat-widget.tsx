@@ -13,7 +13,7 @@ type View = { name: "list" } | { name: "new" } | { name: "thread"; conv: Pick<Ch
 const POLL_LIVE_MS = 25_000; // realtime is connected: a slow safety net (it is also the "I am online" check-in)
 const POLL_OFFLINE_MS = 5_000; // realtime is not connected: poll quickly instead
 
-const kindLabel = (k: ChatActorKind | "announcement") => (k === "admin" ? "VP Care" : k === "vp" ? "VP" : "Client");
+const kindLabel = (k: ChatActorKind | "announcement") => (k === "admin" ? "VP Care" : k === "vp" ? "VP" : k === "client" ? "Client" : "Announcement");
 
 // The messenger-style chat: a round button in the corner that opens a small window.
 export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; token?: string | null; helpText?: string }) {
@@ -32,6 +32,7 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
   });
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<Tab>("all");
+  const [who, setWho] = useState<"vp" | "client">("vp"); // admin: which kind of person to start a chat with
   const [contacts, setContacts] = useState<ChatContact[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -102,6 +103,7 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
   async function showNew() {
     setView({ name: "new" });
     setSearch("");
+    setWho("vp");
     setNotice(null);
     try { setContacts(await chatApi<ChatContact[]>(viewer, "contacts")); } catch { setContacts([]); setNotice("Could not load the contacts."); }
   }
@@ -128,7 +130,7 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
     .filter((c) => activeTab === "all" || (activeTab === "announcement") === (c.kind === "announcement"))
     .filter((c) => !q || c.other.name.toLowerCase().includes(q))
     .sort((a, b) => Number(b.kind === "announcement") - Number(a.kind === "announcement"));
-  const people = (contacts ?? []).filter((c) => !q || c.name.toLowerCase().includes(q));
+  const people = (contacts ?? []).filter((c) => (viewer.as !== "admin" || c.kind === who) && (!q || c.name.toLowerCase().includes(q)));
   const panel = "fixed inset-0 z-50 flex flex-col bg-white sm:inset-auto sm:bottom-24 sm:right-5 sm:h-[34rem] sm:max-h-[calc(100vh-7rem)] sm:w-[22rem] sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-slate-200";
 
   return (
@@ -154,6 +156,13 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
               <div className="px-3 pt-2.5">
                 <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={view.name === "new" ? "Search people" : "Search messages"} aria-label="Search" className="w-full rounded-full bg-slate-100 px-4 py-2 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500" />
               </div>
+              {view.name === "new" && viewer.as === "admin" && (
+                <div role="tablist" aria-label="Who to message" className="mx-3 mt-2 flex gap-1 rounded-full bg-slate-100 p-1">
+                  {([["vp", "VP"], ["client", "Client"]] as const).map(([id, label]) => (
+                    <button key={id} type="button" role="tab" aria-selected={who === id} onClick={() => setWho(id)} className={`flex-1 cursor-pointer rounded-full px-2 py-1 text-xs font-medium transition ${who === id ? "bg-white text-blue-700 shadow-sm" : "text-gray-600 hover:bg-white/60"}`}>{label}</button>
+                  ))}
+                </div>
+              )}
               {view.name === "list" && hasAnnouncement && (
                 <div role="tablist" aria-label="Filter messages" className="mx-3 mt-2 flex gap-1 rounded-full bg-slate-100 p-1">
                   {([["all", "All", 0], ["inbox", "Inbox", inboxUnread], ["announcement", "Announcement", announcementUnread]] as const).map(([id, label, n]) => (
