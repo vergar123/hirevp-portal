@@ -11,18 +11,37 @@ export function initials(name: string): string {
 const colorOf = (name: string) => COLORS[[...name].reduce((n, ch) => n + ch.charCodeAt(0), 0) % COLORS.length];
 
 // A round picture; initials on a colour when there is no picture (or it fails to load)
-export function Avatar({ name, src, size = 36, brand = false }: { name: string; src?: string | null; size?: number; brand?: boolean }) {
+export function Avatar({ name, src, size = 36, brand = false, online }: { name: string; src?: string | null; size?: number; brand?: boolean; online?: boolean }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const style = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) };
-  if (src && failedSrc !== src) {
-    // eslint-disable-next-line @next/next/no-img-element -- these are served by our own checked routes, not optimizable static files
-    return <img src={src} alt="" style={style} className="shrink-0 rounded-full bg-slate-200 object-cover" onError={() => setFailedSrc(src)} />;
-  }
+  const face =
+    src && failedSrc !== src ? (
+      // eslint-disable-next-line @next/next/no-img-element -- these are served by our own checked routes, not optimizable static files
+      <img src={src} alt="" style={style} className="shrink-0 rounded-full bg-slate-200 object-cover" onError={() => setFailedSrc(src)} />
+    ) : (
+      <span aria-hidden style={style} className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white ${brand ? "bg-blue-600" : colorOf(name)}`}>
+        {brand ? "VP" : initials(name)}
+      </span>
+    );
+  if (online === undefined) return face;
+  // the green dot = online (nothing is drawn when offline)
   return (
-    <span aria-hidden style={style} className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-white ${brand ? "bg-blue-600" : colorOf(name)}`}>
-      {brand ? "VP" : initials(name)}
+    <span className="relative inline-flex shrink-0">
+      {face}
+      {online && <span title="Online" className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-green-500 ring-2 ring-white" />}
     </span>
   );
+}
+
+// "Online", or "Last seen 5 min ago" / "Offline" when we have never seen them
+export function presenceText(online: boolean, lastSeen: string | null | undefined, nowMs: number): string {
+  if (online) return "Online";
+  if (!lastSeen) return "Offline";
+  const mins = Math.max(1, Math.round((nowMs - new Date(lastSeen).getTime()) / 60_000));
+  if (mins < 60) return `Last seen ${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `Last seen ${hours} hr ago`;
+  return `Last seen ${Math.round(hours / 24)} d ago`;
 }
 
 export const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -69,3 +88,14 @@ export const ImageIcon = ({ className }: { className?: string }) => <Icon classN
 export const PlusIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="M12 5v14M5 12h14" />} />;
 export const PencilIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />} />;
 export const TrashIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />} />;
+export const SmileIcon = ({ className }: { className?: string }) => <Icon className={className} d={<><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" /></>} />;
+export const MegaphoneIcon = ({ className }: { className?: string }) => <Icon className={className} d={<><path d="m3 11 18-5v12L3 14z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></>} />;
+
+// The round picture of the shared Announcement thread
+export function AnnouncementAvatar({ size = 36 }: { size?: number }) {
+  return (
+    <span aria-hidden style={{ width: size, height: size }} className="inline-flex shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+      <MegaphoneIcon className={size >= 40 ? "h-5 w-5" : "h-4 w-4"} />
+    </span>
+  );
+}

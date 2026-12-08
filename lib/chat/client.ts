@@ -37,7 +37,7 @@ export async function chatApi<T>(viewer: ChatViewer, action: string, payload: Re
 }
 
 // Where the picture of a person is served from (each kind of viewer has its own checked route); null = show initials
-export function avatarUrl(viewer: ChatViewer, kind: ChatActorKind, id: string | null, photoPath?: string | null): string | null {
+export function avatarUrl(viewer: ChatViewer, kind: ChatActorKind | "announcement", id: string | null, photoPath?: string | null): string | null {
   if (viewer.as === "vp") {
     if (kind === "client" && id) return `/vp/${viewer.token}/logo/${id}`;
     if (kind === "vp") return `/vp/${viewer.token}/photo`;

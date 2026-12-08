@@ -1,8 +1,8 @@
 import { after } from "next/server";
 import { getStore, newChatImageKey, processChatImage } from "@/lib/files";
 import { isUuid } from "@/lib/validation";
-import { CHAT_MAX_CHARS, type ChatContact, type ChatInit, type ChatMessagesResult } from "@/lib/chat/types";
-import { ChatApiError, chatRpc, inboxTopic, parseActor, publishPing, type ChatConvRef } from "@/lib/chat/server";
+import { ALL_REACTIONS, CHAT_MAX_CHARS, type ChatContact, type ChatInit, type ChatMessagesResult } from "@/lib/chat/types";
+import { announceTopic, ChatApiError, chatRpc, inboxTopic, parseActor, publishPing, type ChatConvRef } from "@/lib/chat/server";
 
 export const dynamic = "force-dynamic";
 
@@ -24,12 +24,12 @@ export async function POST(req: Request) {
     const action = String(body.action ?? "");
     const conv = typeof body.conv === "string" && isUuid(body.conv) ? body.conv : null;
     const needConv = () => { if (!conv) throw new ChatApiError("Conversation not found.", 404); return conv; };
-    const ping = (c: ChatConvRef, event: "message" | "edit" | "delete" | "read") => after(() => publishPing(c, event));
+    const ping = (c: ChatConvRef, event: "message" | "edit" | "delete" | "read" | "react") => after(() => publishPing(c, event));
 
     switch (action) {
       case "init": {
         const r = await chatRpc<Omit<ChatInit, "inbox">>(actor, "chat_conversations", {});
-        return json({ ...r, inbox: inboxTopic(actor.as, actor.as === "admin" ? null : r.me.id) } satisfies ChatInit);
+        return json({ ...r, inbox: inboxTopic(actor.as, actor.as === "admin" ? null : r.me.id), announce: actor.as === "vp" ? announceTopic() : null } satisfies ChatInit);
       }
       case "contacts":
         return json(await chatRpc<ChatContact[]>(actor, "chat_contacts", {}));
@@ -79,6 +79,15 @@ export async function POST(req: Request) {
         if (r.image_path) await getStore().remove(r.image_path).catch(() => {});
         ping(r.conversation, "delete");
         return json({ ok: true });
+      }
+      case "react": {
+        const id = typeof body.id === "string" && isUuid(body.id) ? body.id : null;
+        if (!id) throw new ChatApiError("Message not found.", 404);
+        const emoji = String(body.emoji ?? "");
+        if (emoji !== "" && !ALL_REACTIONS.has(emoji)) throw new ChatApiError("That reaction is not available.", 422);
+        const r = await chatRpc<{ message: unknown; conversation: ChatConvRef }>(actor, "chat_react", { p_message_id: id, p_emoji: emoji });
+        ping(r.conversation, "react");
+        return json(r);
       }
       case "read": {
         const seq = Number(body.seq);

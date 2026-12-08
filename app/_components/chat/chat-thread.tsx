@@ -3,9 +3,10 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { avatarUrl, chatApi, ChatClientError, messageImageUrl, type ChatViewer } from "@/lib/chat/client";
-import { CHAT_MAX_CHARS, type ChatConversation, type ChatMe, type ChatMessage, type ChatMessagesResult } from "@/lib/chat/types";
+import { CHAT_MAX_CHARS, LIKE, ONLINE_WINDOW_MS, type ChatConversation, type ChatMe, type ChatMessage, type ChatMessagesResult } from "@/lib/chat/types";
 import { MAX_IMAGE_MB } from "@/lib/upload-limits";
-import { Avatar, BackIcon, CloseIcon, ImageIcon, PencilIcon, SendIcon, TrashIcon, dayLabel, sameDay, timeLabel } from "./chat-ui";
+import { Avatar, AnnouncementAvatar, BackIcon, CloseIcon, ImageIcon, PencilIcon, SendIcon, SmileIcon, TrashIcon, dayLabel, presenceText, sameDay, timeLabel } from "./chat-ui";
+import { ReactionBadges, ReactionPicker } from "./reactions";
 
 const GROUP_GAP_MS = 5 * 60_000;
 const errText = (e: unknown) => (e instanceof ChatClientError ? e.message : "Something went wrong. Please try again.");
@@ -22,11 +23,12 @@ function linkify(text: string, mine: boolean): ReactNode[] {
 }
 
 export function ChatThread({
-  viewer, me, conv, supabase, refreshKey, onBack, onClose, onChanged,
+  viewer, me, conv, nowMs, supabase, refreshKey, onBack, onClose, onChanged,
 }: {
   viewer: ChatViewer;
   me: ChatMe;
   conv: Pick<ChatConversation, "id" | "kind" | "other">;
+  nowMs: number; // the server's "now", for Online / Last seen
   supabase: SupabaseClient | null;
   refreshKey: number; // bumped by the widget when a ping or a poll says "something changed"
   onBack: () => void;
@@ -36,6 +38,8 @@ export function ChatThread({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [otherRead, setOtherRead] = useState(0);
+  const [recipientReads, setRecipientReads] = useState<number[] | null>(null);
+  const [picker, setPicker] = useState<{ id: string; below: boolean; shift: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -81,6 +85,7 @@ export function ChatThread({
         merge(r.messages);
       }
       setOtherRead(r.other_read_seq);
+      setRecipientReads(r.recipient_reads ?? null);
       setError(null);
     } catch (e) {
       setError(errText(e));
@@ -202,13 +207,14 @@ export function ChatThread({
   }
 
   // ---- send / edit / delete
-  async function send() {
-    const text = draft.trim();
-    if ((!text && !file) || sending) return;
+  async function send(override?: string) {
+    const text = (override ?? draft).trim();
+    const attached = override ? null : file;
+    if ((!text && !attached) || sending) return;
     setSending(true);
     setError(null);
     try {
-      const r = await chatApi<{ message: ChatMessage }>(viewer, "send", { conv: convId, body: text }, file);
+      const r = await chatApi<{ message: ChatMessage }>(viewer, "send", { conv: convId, body: text }, attached);
       stick.current = true;
       setMessages((prev) => (prev.some((m) => m.id === r.message.id) ? prev : [...prev, r.message]));
       setDraft("");
@@ -226,6 +232,28 @@ export function ChatThread({
   }
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
+  }
+
+  // where the picker opens: above the message (below when near the top), nudged so it never leaves the chat window
+  function pickerSpot(id: string, mine: boolean, button: HTMLElement) {
+    const list = listRef.current?.getBoundingClientRect();
+    const row = button.closest(".group")?.querySelector<HTMLElement>(".relative")?.getBoundingClientRect() ?? button.getBoundingClientRect();
+    if (!list) return { id, below: false, shift: 0 };
+    const W = 320;
+    const leftEdge = mine ? row.right - W : row.left;
+    const shift = leftEdge < list.left + 8 ? list.left + 8 - leftEdge : leftEdge + W > list.right - 8 ? list.right - 8 - (leftEdge + W) : 0;
+    return { id, below: row.top - list.top < 190, shift };
+  }
+
+  async function react(m: ChatMessage, emoji: string) {
+    setPicker(null);
+    const had = m.reactions.find((r) => r.k === me.kind && r.i === me.id)?.e;
+    try {
+      const r = await chatApi<{ message: ChatMessage }>(viewer, "react", { id: m.id, emoji: had === emoji ? "" : emoji });
+      setMessages((prev) => prev.map((x) => (x.id === r.message.id ? r.message : x)));
+    } catch (e) {
+      setError(errText(e));
+    }
   }
 
   async function saveEdit() {
@@ -253,8 +281,13 @@ export function ChatThread({
   }
 
   // ---- display helpers
-  const subtitle = conv.other.kind === "admin" ? "HireVP VP Care team" : conv.other.kind === "vp" ? "VP" : "Client";
+  const isAnn = conv.kind === "announcement";
+  const readOnly = isAnn && me.kind !== "admin"; // VPs only read announcements (and react)
+  const otherOnline = !!conv.other.last_seen && nowMs - new Date(conv.other.last_seen).getTime() < ONLINE_WINDOW_MS;
+  const subtitle = isAnn ? (readOnly ? "From VP Care" : "Sent to all active VPs") : presenceText(otherOnline, conv.other.last_seen, nowMs);
   const lastMineSeq = messages.reduce((n, m) => (isMine(m) && !m.deleted && m.seq > n ? m.seq : n), 0);
+  const canManage = (m: ChatMessage) => isMine(m) || (isAnn && me.kind === "admin"); // any admin can fix an announcement
+  const newestSeq = messages.reduce((n, m) => (!m.deleted && m.seq > n ? m.seq : n), 0);
   const showSender = conv.kind !== "vp_client"; // admin chats: say which admin / who wrote it
   const typers = Object.values(typing);
 
@@ -262,10 +295,10 @@ export function ChatThread({
     <div className="flex h-full min-h-0 flex-col" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <header className="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5">
         <button type="button" onClick={onBack} aria-label="Back to messages" className="cursor-pointer rounded-full p-1.5 text-blue-600 transition hover:bg-blue-600 hover:text-white"><BackIcon className="h-5 w-5" /></button>
-        <Avatar name={conv.other.name} src={avatarUrl(viewer, conv.other.kind, conv.other.id, conv.other.photo_path)} brand={conv.other.kind === "admin"} size={36} />
+        {isAnn ? <AnnouncementAvatar size={36} /> : <Avatar name={conv.other.name} src={avatarUrl(viewer, conv.other.kind, conv.other.id, conv.other.photo_path)} brand={conv.other.kind === "admin"} size={36} online={otherOnline} />}
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{conv.other.name}</div>
-          <div className="truncate text-xs text-gray-500">{subtitle}</div>
+          <div className={`truncate text-xs ${otherOnline && !isAnn ? "font-medium text-green-600" : "text-gray-500"}`}>{subtitle}</div>
         </div>
         <button type="button" onClick={onClose} aria-label="Close chat" className="cursor-pointer rounded-full p-1.5 text-gray-500 transition hover:bg-slate-100"><CloseIcon className="h-5 w-5" /></button>
       </header>
@@ -278,7 +311,7 @@ export function ChatThread({
               <button type="button" onClick={loadEarlier} className="cursor-pointer rounded-full px-3 py-1 text-xs font-medium text-blue-700 transition hover:bg-blue-600 hover:text-white">Load earlier messages</button>
             </div>
           )}
-          {!loading && messages.length === 0 && <p className="py-8 text-center text-sm text-gray-400">No messages yet. Say hello!</p>}
+          {!loading && messages.length === 0 && <p className="py-8 text-center text-sm text-gray-400">{isAnn ? "No announcements yet." : "No messages yet. Say hello!"}</p>}
 
           {messages.map((m, i) => {
             const prev = messages[i - 1];
@@ -302,7 +335,7 @@ export function ChatThread({
                   )}
                   <div className={`flex min-w-0 max-w-[80%] flex-col ${mine ? "items-end" : "items-start"}`}>
                     {!mine && first && showSender && <span className="mb-0.5 px-1 text-[11px] text-gray-500">{m.sender_kind === "admin" ? `${m.sender_name} · VP Care` : m.sender_name}</span>}
-                    <div className={`flex items-center gap-1 ${mine ? "flex-row-reverse" : ""}`}>
+                    <div className={`relative flex items-center gap-1 ${mine ? "flex-row-reverse" : ""}`}>
                       {isEditing && editing ? (
                         <div className="w-64 max-w-full">
                           <textarea
@@ -320,22 +353,28 @@ export function ChatThread({
                         <div className="rounded-2xl border border-slate-200 px-3 py-2 text-sm italic text-gray-400">Message deleted</div>
                       ) : (
                         <>
-                          <div className={`overflow-hidden rounded-2xl text-sm ${mine ? "bg-blue-600 text-white" : "bg-slate-100 text-gray-900"}`}>
+                          <div className={`overflow-hidden text-sm ${m.body === LIKE && !m.has_image ? "" : `rounded-2xl ${mine ? "bg-blue-600 text-white" : "bg-slate-100 text-gray-900"}`}`}>
                             {m.has_image && (
                               <button type="button" onClick={() => setLightbox(messageImageUrl(viewer, m.id))} aria-label="Open picture" className="block cursor-zoom-in">
                                 {/* eslint-disable-next-line @next/next/no-img-element -- served by our own checked route */}
                                 <img src={messageImageUrl(viewer, m.id)} alt="Picture in the message" loading="lazy" onLoad={() => { const el = listRef.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }} className="block max-h-56 min-h-16 min-w-24 max-w-full object-cover" />
                               </button>
                             )}
-                            {m.body && <p className="whitespace-pre-wrap break-words px-3 py-2">{linkify(m.body, mine)}</p>}
+                            {m.body && (m.body === LIKE && !m.has_image ? <p className="px-1 text-4xl leading-none" aria-label="Like">{LIKE}</p> : <p className="whitespace-pre-wrap break-words px-3 py-2">{linkify(m.body, mine)}</p>)}
                           </div>
-                          {mine && deleting !== m.id && (
+                          {deleting !== m.id && (
                             <span className="flex shrink-0 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
-                              <button type="button" onClick={() => setEditing({ id: m.id, text: m.body ?? "", saving: false })} aria-label="Edit message" title="Edit" className="cursor-pointer rounded-full p-1 text-gray-400 hover:bg-slate-100 hover:text-blue-600"><PencilIcon className="h-3.5 w-3.5" /></button>
-                              <button type="button" onClick={() => setDeleting(m.id)} aria-label="Delete message" title="Delete" className="cursor-pointer rounded-full p-1 text-gray-400 hover:bg-slate-100 hover:text-red-600"><TrashIcon className="h-3.5 w-3.5" /></button>
+                              <button type="button" onClick={(e) => setPicker(picker?.id === m.id ? null : pickerSpot(m.id, mine, e.currentTarget))} aria-label="React to message" aria-expanded={picker?.id === m.id} title="React" className="cursor-pointer rounded-full p-1 text-gray-400 hover:bg-slate-100 hover:text-amber-500"><SmileIcon className="h-4 w-4" /></button>
+                              {canManage(m) && (
+                                <>
+                                  <button type="button" onClick={() => setEditing({ id: m.id, text: m.body ?? "", saving: false })} aria-label="Edit message" title="Edit" className="cursor-pointer rounded-full p-1 text-gray-400 hover:bg-slate-100 hover:text-blue-600"><PencilIcon className="h-3.5 w-3.5" /></button>
+                                  <button type="button" onClick={() => setDeleting(m.id)} aria-label="Delete message" title="Delete" className="cursor-pointer rounded-full p-1 text-gray-400 hover:bg-slate-100 hover:text-red-600"><TrashIcon className="h-3.5 w-3.5" /></button>
+                                </>
+                              )}
                             </span>
                           )}
-                          {mine && deleting === m.id && (
+                          {picker?.id === m.id && <ReactionPicker below={picker.below} shift={picker.shift} align={mine ? "right" : "left"} current={m.reactions.find((r) => r.k === me.kind && r.i === me.id)?.e ?? null} onPick={(e) => void react(m, e)} onClose={() => setPicker((cur) => (cur?.id === m.id ? null : cur))} />}
+                          {deleting === m.id && (
                             <span className="flex shrink-0 items-center gap-1 text-xs">
                               <button type="button" onClick={() => confirmDelete(m.id)} className="cursor-pointer rounded-md bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700">Delete</button>
                               <button type="button" onClick={() => setDeleting(null)} className="cursor-pointer rounded-md px-2 py-1 text-gray-600 hover:bg-slate-100">Keep</button>
@@ -344,9 +383,10 @@ export function ChatThread({
                         </>
                       )}
                     </div>
+                    {!m.deleted && <ReactionBadges reactions={m.reactions} meKind={me.kind} meId={me.id} mine={mine} onToggle={(e) => void react(m, e)} />}
                     {last && (
                       <span className="mt-0.5 px-1 text-[11px] text-gray-400">
-                        {timeLabel(m.created_at)}{m.edited_at && !m.deleted ? " · Edited" : ""}{mine && m.seq === lastMineSeq && otherRead >= m.seq ? " · Seen" : ""}
+                        {timeLabel(m.created_at)}{m.edited_at && !m.deleted ? " · Edited" : ""}{mine && !isAnn && m.seq === lastMineSeq && otherRead >= m.seq ? " · Seen" : ""}{isAnn && me.kind === "admin" && recipientReads && m.seq === newestSeq ? ` · Seen by ${recipientReads.filter((s) => s >= m.seq).length} of ${recipientReads.length} VPs` : ""}
                       </span>
                     )}
                   </div>
@@ -371,6 +411,10 @@ export function ChatThread({
 
       <footer className="border-t border-slate-200 p-2.5">
         {error && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-700">{error}</p>}
+        {readOnly ? (
+          <p className="rounded-xl bg-slate-100 px-3 py-2.5 text-center text-xs text-gray-500">Only VP Care can post here. You can react to an announcement with the smiley next to it.</p>
+        ) : (
+          <>
         {preview && (
           <div className="mb-2 flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the chosen file */}
@@ -385,15 +429,23 @@ export function ChatThread({
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => { pick(e.target.files?.[0] ?? null); e.target.value = ""; }} />
           </label>
           <textarea
-            ref={inputRef} value={draft} rows={1} maxLength={CHAT_MAX_CHARS} placeholder="Type a message..." aria-label="Message"
+            ref={inputRef} value={draft} rows={1} maxLength={CHAT_MAX_CHARS} placeholder={isAnn ? "Write an announcement for all active VPs..." : "Type a message..."} aria-label="Message"
             onChange={(e) => { onDraft(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`; }}
             onKeyDown={onKey} onPaste={onPaste}
             className="max-h-[120px] min-h-[38px] flex-1 resize-none rounded-2xl bg-slate-100 px-3.5 py-2 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500"
           />
-          <button type="button" onClick={send} disabled={sending || (!draft.trim() && !file)} aria-label="Send message" className="cursor-pointer rounded-full bg-blue-600 p-2.5 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
-            <SendIcon className="h-4 w-4" />
-          </button>
+          {draft.trim() || file || isAnn ? (
+            <button type="button" onClick={() => void send()} disabled={sending || (!draft.trim() && !file)} aria-label="Send message" className="cursor-pointer rounded-full bg-blue-600 p-2.5 text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">
+              <SendIcon className="h-4 w-4" />
+            </button>
+          ) : (
+            <button type="button" onClick={() => void send(LIKE)} disabled={sending} aria-label="Send a like" title="Send a like" className="cursor-pointer rounded-full p-1.5 text-[26px] leading-none transition hover:scale-110 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+              {LIKE}
+            </button>
+          )}
         </div>
+          </>
+        )}
       </footer>
 
       {lightbox && (

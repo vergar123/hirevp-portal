@@ -70,11 +70,15 @@ export function inboxTopic(kind: ChatActorKind, id: string | null): string {
   return "chat-inbox:" + createHmac("sha256", hmacKey()).update(`${kind}:${id ?? "all"}`).digest("base64url").slice(0, 32);
 }
 
+// Announcements go to every VP, so they share one channel (the name is secret like the others)
+export const announceTopic = () => inboxTopic("vp", "announcements");
+
 export type ChatConvRef = { id: string; kind: string; vp_id: string | null; client_id: string | null };
 
 // Who should hear about a change in this conversation
 export function topicsFor(c: ChatConvRef): string[] {
   const t: string[] = [];
+  if (c.kind === "announcement") return [announceTopic(), inboxTopic("admin", null)];
   if (c.vp_id) t.push(inboxTopic("vp", c.vp_id));
   if (c.client_id) t.push(inboxTopic("client", c.client_id));
   if (c.kind !== "vp_client") t.push(inboxTopic("admin", null));
@@ -82,7 +86,7 @@ export function topicsFor(c: ChatConvRef): string[] {
 }
 
 // Fire-and-forget (the caller runs it in after()): a failed ping is only a delay, the polling fallback catches up
-export async function publishPing(c: ChatConvRef, event: "message" | "edit" | "delete" | "read"): Promise<void> {
+export async function publishPing(c: ChatConvRef, event: "message" | "edit" | "delete" | "read" | "react"): Promise<void> {
   try {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
