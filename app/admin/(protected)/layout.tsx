@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../actions";
 import { loadAlerts } from "@/lib/data";
+import { ChatWidget } from "@/app/_components/chat/chat-widget";
 import { AdminNav } from "./admin-nav";
 import { UserMenu } from "./user-menu";
 
@@ -52,6 +53,7 @@ export default async function ProtectedAdminLayout({
         </div>
       </header>
       <main className="mx-auto max-w-6xl p-6">{children}</main>
+      <ChatWidget as="admin" />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { formatMinutesHHMM } from "@/lib/duration";
-import { BellIcon, CoffeeIcon, HelpIcon } from "../../admin/(protected)/icons";
+import { BellIcon, CoffeeIcon } from "../../admin/(protected)/icons";
 import { breakEndAction, breakStartAction, clockInAction, clockOutAction, markNotificationsReadAction } from "./actions";
 
 /* The live clock on the left of the clock page, in the viewer's own time zone */
@@ -198,23 +198,6 @@ export function Bell({
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-/* The help button in the corner */
-export function HelpButton({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="fixed bottom-5 right-5 z-20">
-      {open && (
-        <div role="dialog" aria-label="Help" className="mb-3 w-72 rounded-2xl bg-white p-4 text-sm text-gray-700 shadow-xl ring-1 ring-slate-200">
-          {text}
-        </div>
-      )}
-      <button type="button" aria-label="Help" aria-expanded={open} onClick={() => setOpen(!open)} className="ml-auto flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-lg transition hover:bg-blue-700">
-        <HelpIcon className="h-6 w-6" />
-      </button>
     </div>
   );
 }

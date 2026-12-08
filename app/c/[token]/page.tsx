@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Avatar } from "@/app/_components/avatar";
 import { loadClientHome, type ClientVpState } from "@/lib/client-api";
-import { HelpButton, HoursToday, LiveClock } from "../../vp/[token]/clock-widgets";
+import { HoursToday, LiveClock } from "../../vp/[token]/clock-widgets";
 import { ClientBell, LocalTime } from "./widgets";
 
 // What the client reads under a VP's name. Wording is kind: a VP who is simply not in yet is not "late" here.
@@ -97,8 +97,6 @@ export default async function ClientHomePage({ params }: { params: Promise<{ tok
           })}
         </div>
       </section>
-
-      <HelpButton text={process.env.HELP_TEXT || "Need help? Contact VP Care and we will sort it out."} />
     </main>
   );
 }

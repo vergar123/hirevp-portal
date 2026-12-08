@@ -4,7 +4,7 @@ import { Avatar } from "@/app/_components/avatar";
 import { loadVpHome } from "@/lib/vp-api";
 import { clockLabel, localParts } from "@/lib/schedule";
 import { BriefcaseIcon } from "../../admin/(protected)/icons";
-import { Bell, ClockControls, HelpButton, HoursToday, LiveClock } from "./clock-widgets";
+import { Bell, ClockControls, HoursToday, LiveClock } from "./clock-widgets";
 
 export default async function VpClockPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -101,8 +101,6 @@ export default async function VpClockPage({ params }: { params: Promise<{ token:
           View my hours &amp; time off
         </Link>
       </section>
-
-      <HelpButton text={process.env.HELP_TEXT || "Need help? Contact VP Care and we will sort it out."} />
     </main>
   );
 }

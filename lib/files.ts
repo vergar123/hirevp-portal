@@ -92,6 +92,23 @@ export async function processImage(input: Buffer): Promise<ImageResult> {
   }
 }
 
+// A picture inside a chat message: same real-content check, EXIF/GPS removed, but kept readable (up to 1600 px, not cropped)
+export async function processChatImage(input: Buffer): Promise<ImageResult> {
+  if (input.length === 0) return { ok: false, error: "Choose an image file." };
+  if (input.length > MAX_IMAGE_BYTES) return { ok: false, error: `That image is too large (${MAX_IMAGE_MB} MB at most).` };
+  try {
+    const image = sharp(input, { limitInputPixels: 40_000_000, failOn: "error" });
+    const meta = await image.metadata();
+    if (!meta.format || !["jpeg", "png", "webp", "gif"].includes(meta.format)) return { ok: false, error: "Use a JPG, PNG, GIF or WebP image." };
+    const bytes = await image.rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+    return { ok: true, bytes };
+  } catch {
+    return { ok: false, error: "That image could not be read. Try another one." };
+  }
+}
+
+export const newChatImageKey = (conversationId: string) => `chat/${conversationId}/${randomBytes(12).toString("hex")}.webp`;
+
 export const newImageKey = (kind: "vp" | "client", id: string) => `${kind}/${id}/${Date.now()}.webp`;
 
 /* ------------------------------ leave attachments ------------------------------ */
