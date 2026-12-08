@@ -47,7 +47,7 @@ export function ReactionBadges({ reactions, meKind, meId, onToggle, mine }: { re
   const groups = new Map<string, ChatReaction[]>();
   for (const r of reactions) groups.set(r.e, [...(groups.get(r.e) ?? []), r]);
   return (
-    <div className={`-mt-1.5 flex flex-wrap gap-1 px-1.5 ${mine ? "justify-end" : "justify-start"}`}>
+    <div className={`relative z-10 -mt-2 mb-1 flex flex-wrap gap-1 px-1.5 ${mine ? "justify-end" : "justify-start"}`}>
       {[...groups.entries()].map(([emoji, list]) => {
         const you = list.some((r) => r.k === meKind && r.i === meId);
         const names = list.map((r) => (r.k === meKind && r.i === meId ? "You" : r.n)).join(", ");
