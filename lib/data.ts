@@ -6,6 +6,7 @@ import { ADMIN_TIMEZONE } from "./attendance-rules";
 import {
   addDaysKey as addDays,
   expandLeaveDates,
+  computeMultiStatus,
   computeVpStatus,
   isValidTimeZone,
   localDateKey,
@@ -13,6 +14,7 @@ import {
   weekStartKey,
   zonedToInstant,
   addDaysKey,
+  type ClientSchedule,
   type Session,
   type VpSchedule,
   type VpStatus,
@@ -28,6 +30,8 @@ export type ClientLink = {
   contact_name: string | null;
   started_at: string; // when the link began (YYYY-MM-DD): the earliest day that can be marked absent
   hired_on: string | null; // this client's own date of hire for the VP (null = use the VP's hire date)
+  schedule: VpSchedule; // this client's own schedule for the VP (Fixed shift or Flexible)
+  weeklyHours: number | null; // target hours per week when the schedule is Flexible
 };
 
 export type VpRecord = {
@@ -120,12 +124,23 @@ async function fetchAll<T>(build: (from: number, to: number) => Page<T>): Promis
   return out;
 }
 
+// every active client's own schedule for this VP (the input of the multi-client status / time-log functions)
+export const clientSchedules = (vp: VpRecord): ClientSchedule[] => vp.clients.map((c) => ({ clientId: c.id, schedule: c.schedule, weeklyHours: c.weeklyHours }));
+
 const asArray = <T>(v: T | T[] | null | undefined): T[] => (Array.isArray(v) ? v : v ? [v] : []);
 
 type Raw = Record<string, unknown>;
 
 function toVpRecord(row: Raw): VpRecord {
   const timezone = isValidTimeZone(String(row.timezone)) ? String(row.timezone) : "UTC";
+  const own: VpSchedule = {
+    timezone,
+    workDays: Array.isArray(row.work_days) ? (row.work_days as number[]).map(Number) : [1, 2, 3, 4, 5],
+    shiftStart: row.shift_start ? String(row.shift_start) : null,
+    shiftEnd: row.shift_end ? String(row.shift_end) : null,
+    flexible: row.schedule_type === "flexible",
+  };
+  const ownHours = row.weekly_hours != null ? Number(row.weekly_hours) : null;
   const links: ClientLink[] = [];
   for (const a of asArray(row.client_vp_assignments as Raw | Raw[] | null)) {
     for (const c of asArray(a.clients as Raw | Raw[] | null)) {
@@ -136,6 +151,19 @@ function toVpRecord(row: Raw): VpRecord {
         contact_name: c.contact_name ? String(c.contact_name) : null,
         started_at: String(a.started_at),
         hired_on: a.hired_on ? String(a.hired_on) : null,
+        // a link with no schedule of its own follows the VP's schedule
+        ...(a.schedule_type
+          ? {
+              schedule: {
+                timezone,
+                workDays: Array.isArray(a.work_days) ? (a.work_days as number[]).map(Number) : own.workDays,
+                shiftStart: a.shift_start ? String(a.shift_start) : null,
+                shiftEnd: a.shift_end ? String(a.shift_end) : null,
+                flexible: a.schedule_type === "flexible",
+              } as VpSchedule,
+              weeklyHours: a.weekly_hours != null ? Number(a.weekly_hours) : null,
+            }
+          : { schedule: own, weeklyHours: ownHours }),
       });
     }
   }
@@ -173,7 +201,7 @@ const toSession = (r: Raw): Session => ({
 
 const VP_COLUMNS =
   "id, full_name, email, phone, photo_path, status, timezone, work_days, shift_start, shift_end, created_at, employment_type, hired_on, time_off_enabled, archived_at, schedule_type, weekly_hours, " +
-  "client_vp_assignments(started_at, hired_on, ended_at, clients(id, company_name, contact_name, archived_at))";
+  "client_vp_assignments(started_at, hired_on, ended_at, schedule_type, work_days, shift_start, shift_end, weekly_hours, clients(id, company_name, contact_name, archived_at))";
 
 /* ------------------------------ VPs ------------------------------ */
 
@@ -243,8 +271,9 @@ export async function loadVpDirectory(now: Date): Promise<VpWithStatus[]> {
 
   return vpRows.map((row) => {
     const vp = toVpRecord(row);
-    const live = computeVpStatus({
-      schedule: vp.schedule,
+    const live = computeMultiStatus({
+      schedules: clientSchedules(vp),
+      fallback: vp.schedule,
       sessions: byVp.get(vp.id) ?? [],
       now,
       displayTz: ADMIN_TIMEZONE,
@@ -315,7 +344,7 @@ export async function loadVpProfile(id: string, now: Date, requestedWeek: string
   const leaveDates = expandLeaveDates(leave.requests, vp.schedule.workDays);
 
   const { data: br } = await supabase.from("attendance_breaks").select("id, attendance_records!inner(vp_id)").is("ended_at", null).eq("attendance_records.vp_id", id).limit(1);
-  const live = computeVpStatus({ schedule: vp.schedule, sessions, now, displayTz: ADMIN_TIMEZONE, leaveDates, onBreak: (br ?? []).length > 0 });
+  const live = computeMultiStatus({ schedules: clientSchedules(vp), fallback: vp.schedule, sessions, now, displayTz: ADMIN_TIMEZONE, leaveDates, onBreak: (br ?? []).length > 0 });
 
   const { data: tok } = await supabase.from("access_tokens").select("token_enc, created_at, last_used_at").eq("vp_id", id).is("revoked_at", null).maybeSingle();
   const link = tok ? { encrypted: tok.token_enc ? String(tok.token_enc) : null, createdAt: String(tok.created_at), lastUsedAt: tok.last_used_at ? String(tok.last_used_at) : null } : null;
@@ -387,6 +416,7 @@ export async function loadVpOptions(): Promise<{ id: string; full_name: string }
 export type ClientProfileVp = {
   vp: VpRecord;
   hiredOn: string; // when this VP started with THIS client (YYYY-MM-DD)
+  schedule: VpSchedule; // this client's own schedule for the VP
   sessions: Session[]; // only hours worked for this client (or saved without a client)
   live: VpStatus;
   leave: LeaveOverview;
@@ -477,9 +507,11 @@ export async function loadClientProfile(id: string, now: Date, requestedWeek: st
         const leave = leaveData as LeaveOverview;
         const leaveDates = expandLeaveDates(leave.requests, vp.schedule.workDays);
         const sessions = sessionsByVp.get(vp.id) ?? [];
-        const live = computeVpStatus({ schedule: vp.schedule, sessions, now, displayTz: ADMIN_TIMEZONE, leaveDates, onBreak: onBreak.has(vp.id) });
-        const hiredOn = vp.clients.find((l) => l.id === id)?.started_at ?? localDateKey(new Date(vp.createdAt), vp.timezone);
-        return { vp, hiredOn, sessions, live, leave, leaveDates };
+        const mine = vp.clients.find((l) => l.id === id);
+        const schedule = mine?.schedule ?? vp.schedule;
+        const live = computeMultiStatus({ schedules: mine ? [{ clientId: id, schedule }] : [], fallback: vp.schedule, sessions, now, displayTz: ADMIN_TIMEZONE, leaveDates, onBreak: onBreak.has(vp.id) });
+        const hiredOn = mine?.started_at ?? localDateKey(new Date(vp.createdAt), vp.timezone);
+        return { vp, schedule, hiredOn, sessions, live, leave, leaveDates };
       })
     );
   }

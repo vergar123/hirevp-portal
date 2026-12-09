@@ -3,7 +3,7 @@
 // functions (see migration 4) decide what that link allows. A VP can only ever reach their own data.
 
 import { createClient } from "@supabase/supabase-js";
-import { computeVpStatus, type Session, type VpSchedule, type VpStatus } from "./schedule";
+import { computeMultiStatus, type ClientSchedule, type Session, type VpSchedule, type VpStatus } from "./schedule";
 import { isPlausibleToken } from "./token";
 
 export type VpClient = {
@@ -14,6 +14,12 @@ export type VpClient = {
   contact_phone: string | null;
   logo_path: string | null;
   started_at: string;
+  hired_on?: string | null;
+  schedule_type?: "fixed" | "flexible" | null;
+  work_days?: number[] | null;
+  shift_start?: string | null;
+  shift_end?: string | null;
+  weekly_hours?: number | null;
 };
 
 export type VpOverview = {
@@ -80,6 +86,16 @@ export const scheduleOf = (vp: VpOverview["vp"]): VpSchedule => ({
   flexible: vp.schedule_type === "flexible",
 });
 
+// each client's own schedule for this VP (a client row without one follows the VP's schedule)
+export const clientSchedulesOf = (o: Pick<VpOverview, "vp" | "clients">): ClientSchedule[] =>
+  o.clients.map((c) => {
+    const base = scheduleOf(o.vp);
+    const own: VpSchedule = c.schedule_type
+      ? { timezone: o.vp.timezone, workDays: (c.work_days ?? base.workDays).map(Number), shiftStart: c.shift_start ?? null, shiftEnd: c.shift_end ?? null, flexible: c.schedule_type === "flexible" }
+      : base;
+    return { clientId: c.id, schedule: own, weeklyHours: c.weekly_hours != null ? Number(c.weekly_hours) : null };
+  });
+
 export const toSessions = (rows: { clock_in_at: string; clock_out_at: string | null; client_id: string | null; no_clock_out?: boolean }[]): Session[] =>
   rows.map((r) => ({ clockIn: new Date(r.clock_in_at), clockOut: r.clock_out_at ? new Date(r.clock_out_at) : null, clientId: r.client_id, noClockOut: r.no_clock_out === true }));
 
@@ -102,7 +118,7 @@ export async function loadVpHome(token: string): Promise<VpHome | null> {
     const now = new Date();
     const sessions = await loadSessions(token, new Date(now.getTime() - 4 * 86_400_000), new Date(now.getTime() + 86_400_000));
     const notifications = await vpRpc<VpNotification[]>("vp_notifications", { p_token: token });
-    const status = computeVpStatus({ schedule: scheduleOf(overview.vp), sessions, now, displayTz: overview.vp.timezone, onBreak: Boolean(overview.open_break) });
+    const status = computeMultiStatus({ schedules: clientSchedulesOf(overview), fallback: scheduleOf(overview.vp), sessions, now, displayTz: overview.vp.timezone, onBreak: Boolean(overview.open_break) });
     return { overview, status, sessions, notifications, now };
   } catch (e) {
     if (isLinkError(e)) return null;

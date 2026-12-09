@@ -7,7 +7,9 @@ import { UrlDialog } from "@/app/_components/url-dialog";
 import { formatMinutesHHMM } from "@/lib/duration";
 import {
   addDaysKey,
-  buildWeekLog,
+  buildWeekLogMulti,
+  scheduleLabel,
+  sessionsForDayMulti,
   clockLabel,
   expandHalfDates,
   expandLeaveDates,
@@ -15,13 +17,12 @@ import {
   localDateKey,
   parseDateKey,
   sessionMinutes,
-  sessionsForDay,
   weekStartKey,
   weekTotalMinutes,
   zonedToInstant,
   type DayLog,
 } from "@/lib/schedule";
-import { loadSessions, loadVpHome, scheduleOf, vpRpc } from "@/lib/vp-api";
+import { clientSchedulesOf, loadSessions, loadVpHome, scheduleOf, vpRpc } from "@/lib/vp-api";
 import {
   ArrowLeftIcon,
   CalendarIcon,
@@ -85,6 +86,8 @@ export default async function VpHoursPage({
   const { vp, clients } = overview;
   const tz = vp.timezone;
   const schedule = scheduleOf(vp);
+  const schedules = clientSchedulesOf(overview);
+  const forDay = (key: string) => sessionsForDayMulti(schedules, schedule, sessions, key);
 
   const today = localDateKey(now, tz);
   const weekParam = first(sp.week);
@@ -114,9 +117,9 @@ export default async function VpHoursPage({
   const leaveDates = expandLeaveDates(leave.requests, schedule.workDays);
 
   const leavePay = expandLeavePay(leave.requests, schedule.workDays);
-  const logArgs = { schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay, halfDates: expandHalfDates(leave.requests) }; // no "absent" marks for the VP's own view
-  const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
-  const thisWeekMinutes = weekTotalMinutes(viewStart === thisWeekStart ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart }));
+  const logArgs = { schedules, fallback: schedule, sessions, now, lowerBound: "9999-12-31", leaveDates, leavePay, halfDates: expandHalfDates(leave.requests) }; // no "absent" marks for the VP's own view
+  const log = buildWeekLogMulti({ ...logArgs, weekStart: viewStart });
+  const thisWeekMinutes = weekTotalMinutes(viewStart === thisWeekStart ? log : buildWeekLogMulti({ ...logArgs, weekStart: thisWeekStart }));
 
   const base = `/vp/${token}/hours`;
   const rangeLabel = `${shortDate(viewStart)} - ${shortDate(addDaysKey(viewStart, 6))}`;
@@ -129,34 +132,46 @@ export default async function VpHoursPage({
     return c ? clientName(c) : "No client";
   };
   const firstName = vp.full_name.trim().split(/\s+/)[0] || "there";
-  const flexible = vp.schedule_type === "flexible";
-  const weeklyTarget = flexible && vp.weekly_hours ? Number(vp.weekly_hours) : null;
 
   // hours of the viewed week, per client
   const weekByClient = new Map<string, number>();
   for (let i = 0; i < 7; i++) {
-    for (const s of sessionsForDay(schedule, sessions, addDaysKey(viewStart, i))) {
+    for (const s of forDay(addDaysKey(viewStart, i))) {
       const m = sessionMinutes(s, now);
       if (m.invalid) continue;
       const k = s.clientId ?? "none";
       weekByClient.set(k, (weekByClient.get(k) ?? 0) + m.minutes);
     }
   }
-  const weekRows = [...weekByClient.entries()].map(([id, minutes]) => ({ id, name: id === "none" ? "No client" : nameOfClient(id), minutes })).sort((a, b) => b.minutes - a.minutes);
+  const scheduleByClient = new Map(schedules.map((cs) => [cs.clientId, cs]));
+  const weekRows = [...new Set([...schedules.map((cs) => cs.clientId), ...weekByClient.keys()])].map((id) => {
+    const cs = scheduleByClient.get(id);
+    return { id, name: id === "none" ? "No client" : nameOfClient(id), minutes: weekByClient.get(id) ?? 0, label: cs ? scheduleLabel(cs.schedule, cs.weeklyHours) : "", target: cs?.schedule.flexible && cs.weeklyHours ? Number(cs.weeklyHours) : null };
+  });
+
+  // the day the VP clicked in the time log: what was worked that day, per client
+  const dayParam = parseDateKey(first(sp.day)) ? first(sp.day) : "";
+  const dayList = dayParam ? forDay(dayParam) : [];
+  const dayByClient = new Map<string, number>();
+  for (const x of dayList) {
+    const m = sessionMinutes(x, now);
+    if (!m.invalid) dayByClient.set(x.clientId ?? "none", (dayByClient.get(x.clientId ?? "none") ?? 0) + m.minutes);
+  }
+  const dayTotal = [...dayByClient.values()].reduce((n, m) => n + m, 0);
   const logoUrl = (c: (typeof clients)[number]) => (c.logo_path ? `/vp/${token}/logo/${c.id}?v=${encodeURIComponent(c.logo_path)}` : null);
 
   // month grid for the calendar
   const monthDays: { key: string; inMonth: boolean; log: DayLog }[] = [];
   if (calOpen) {
     for (let w = 0; w < 6; w++) {
-      const weekLog = buildWeekLog({ ...logArgs, weekStart: addDaysKey(calStart, w * 7) });
+      const weekLog = buildWeekLogMulti({ ...logArgs, weekStart: addDaysKey(calStart, w * 7) });
       for (const d of weekLog) monthDays.push({ key: d.key, inMonth: d.key.slice(0, 7) === calParam, log: d });
     }
   }
   const prevMonth = calOpen ? addDaysKey(calParam + "-01", -1).slice(0, 7) : "";
   const nextMonth = calOpen ? addDaysKey(calParam + "-28", 5).slice(0, 7) : "";
   const monthTitle = calOpen ? `${MONTHS_LONG[Number(calParam.slice(5)) - 1]} ${calParam.slice(0, 4)}` : "";
-  const dayEntries = selected ? sessionsForDay(schedule, sessions, selected) : [];
+  const dayEntries = selected ? forDay(selected) : [];
 
   const card = "rounded-2xl bg-white shadow-md ring-1 ring-slate-100";
   const progress = leave.total > 0 ? Math.min(100, (leave.used / leave.total) * 100) : 0;
@@ -258,12 +273,52 @@ export default async function VpHoursPage({
             </div>
             <div className="grid grid-cols-7 text-center">
               {log.map((d) => (
-                <div key={d.key} className="flex items-center justify-center px-0.5 py-5"><DayPill day={d} /></div>
+                <Link
+                  key={d.key}
+                  href={dayParam === d.key ? (viewStart === thisWeekStart ? base : `${base}?week=${viewStart}`) : `${base}?week=${viewStart}&day=${d.key}`}
+                  scroll={false}
+                  aria-label={`Hours report for ${dateLabel(d.key)}`}
+                  aria-current={dayParam === d.key ? "true" : undefined}
+                  className={`flex items-center justify-center rounded-lg px-0.5 py-5 transition hover:bg-blue-50 ${dayParam === d.key ? "bg-blue-50 ring-2 ring-inset ring-blue-400" : ""}`}
+                >
+                  <DayPill day={d} />
+                </Link>
               ))}
             </div>
+            {dayParam && (
+              <div className="border-t border-slate-100 px-5 py-4" data-testid="day-report">
+                <div className="mb-2 flex items-center justify-between text-sm">
+                  <span className="font-semibold">Report for {dateLabel(dayParam)}</span>
+                  <Link href={viewStart === thisWeekStart ? base : `${base}?week=${viewStart}`} scroll={false} className="text-gray-500 hover:text-gray-700">Close</Link>
+                </div>
+                {leaveDates.has(dayParam) && dayList.length === 0 && <p className="text-sm font-medium text-emerald-800">Approved time off ({leavePay.get(dayParam) ?? "PTO"})</p>}
+                {!leaveDates.has(dayParam) && dayList.length === 0 && <p className="text-sm text-gray-500">No hours logged on this day.</p>}
+                {dayList.length > 0 && (
+                  <>
+                    <ul className="divide-y divide-slate-100 text-sm">
+                      {[...dayByClient.entries()].map(([id, m]) => (
+                        <li key={id} className="flex items-center justify-between py-2"><span className="min-w-0 truncate">{id === "none" ? "No client" : nameOfClient(id)}</span><span className="font-semibold tabular-nums">{formatMinutesHHMM(m)} hrs</span></li>
+                      ))}
+                      {dayByClient.size > 1 && <li className="flex items-center justify-between py-2 text-gray-600"><span>Total</span><span className="font-semibold tabular-nums">{formatMinutesHHMM(dayTotal)} hrs</span></li>}
+                    </ul>
+                    <ul className="mt-3 space-y-2">
+                      {dayList.map((x) => {
+                        const m = sessionMinutes(x, now);
+                        return (
+                          <li key={x.clockIn.toISOString()} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                            <span>{clockLabel(x.clockIn, tz)} → {x.clockOut ? clockLabel(x.clockOut, tz) : m.invalid ? "no clock-out" : "now"} <span className="text-xs font-medium text-blue-700">· {nameOfClient(x.clientId)}</span></span>
+                            <span className="text-xs text-gray-500">{m.invalid ? "No clock-out" : `${formatMinutesHHMM(m.minutes)} hrs`}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
             <div className="border-t border-slate-100 px-5 py-4">
               <div className="mb-2 flex items-center justify-between text-sm">
-                <span className="font-semibold">Hours by client</span>
+                <span className="font-semibold">{viewStart === thisWeekStart ? "This week" : "Week"} · hours by client</span>
                 <span className="text-gray-500">{rangeLabel}</span>
               </div>
               {weekRows.length === 0 ? (
@@ -271,18 +326,23 @@ export default async function VpHoursPage({
               ) : (
                 <ul className="divide-y divide-slate-100 text-sm">
                   {weekRows.map((r) => (
-                    <li key={r.id} className="flex items-center justify-between py-2"><span className="min-w-0 truncate">{r.name}</span><span className="font-semibold tabular-nums">{formatMinutesHHMM(r.minutes)} hrs</span></li>
+                    <li key={r.id} className="py-2">
+                      <div className="flex items-center justify-between">
+                        <span className="min-w-0 truncate">{r.name}{r.label && <span className="ml-2 text-xs text-gray-400">{r.label}</span>}</span>
+                        <span className="font-semibold tabular-nums">{formatMinutesHHMM(r.minutes)} hrs</span>
+                      </div>
+                      {r.target && (
+                        <div className="mt-1.5 flex items-center gap-2 text-xs text-gray-500">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, (r.minutes / (r.target * 60)) * 100)}%` }} /></div>
+                          <span className="tabular-nums">{formatMinutesHHMM(r.minutes)} / {r.target} hrs</span>
+                        </div>
+                      )}
+                    </li>
                   ))}
                   {weekRows.length > 1 && (
                     <li className="flex items-center justify-between py-2 text-gray-600"><span>Total</span><span className="font-semibold tabular-nums">{formatMinutesHHMM(weekRows.reduce((n, r) => n + r.minutes, 0))} hrs</span></li>
                   )}
                 </ul>
-              )}
-              {weeklyTarget && viewStart === thisWeekStart && (
-                <div className="mt-3">
-                  <div className="mb-1 flex justify-between text-xs text-gray-500"><span>Flexible schedule: weekly target</span><span>{formatMinutesHHMM(thisWeekMinutes)} / {weeklyTarget} hrs</span></div>
-                  <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, (thisWeekMinutes / (weeklyTarget * 60)) * 100)}%` }} /></div>
-                </div>
               )}
             </div>
           </section>
@@ -376,7 +436,7 @@ export default async function VpHoursPage({
                   >
                     <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-400"}`}>{Number(key.slice(8))}</div>
                     {inMonth && <div className="mt-1"><DayPill day={d} /></div>}
-                    {inMonth && [...new Set(sessionsForDay(schedule, sessions, key).map((x) => nameOfClient(x.clientId)))].slice(0, 2).map((n) => (
+                    {inMonth && [...new Set(forDay(key).map((x) => nameOfClient(x.clientId)))].slice(0, 2).map((n) => (
                       <div key={n} className="mt-0.5 truncate text-center text-[10px] leading-tight text-gray-500">{n}</div>
                     ))}
                   </Link>

@@ -58,7 +58,7 @@ export default async function ClientProfilePage({
 
   // one row per VP, seven days each (the days are each VP's own local days)
   const rows = vps.map((v) => {
-    const log = buildWeekLog({ schedule: v.vp.schedule, sessions: v.sessions, now, weekStart: viewStart, lowerBound: v.hiredOn, leaveDates: v.leaveDates, leavePay: expandLeavePay(v.leave.requests, v.vp.schedule.workDays), halfDates: expandHalfDates(v.leave.requests) });
+    const log = buildWeekLog({ schedule: v.schedule, sessions: v.sessions, now, weekStart: viewStart, lowerBound: v.hiredOn, leaveDates: v.leaveDates, leavePay: expandLeavePay(v.leave.requests, v.schedule.workDays), halfDates: expandHalfDates(v.leave.requests) });
     return { v, log };
   });
   const weekLabel = `${shortDate(viewStart)} - ${shortDate(addDaysKey(viewStart, 6))}`;

@@ -10,6 +10,16 @@ import { saveVpAction } from "./vp-actions";
 
 type ClientOption = { id: string; name: string };
 
+// One client's date of hire and schedule for the VP (a VP can be hired on different days and work different shifts for each client)
+export type ClientCfg = {
+  hiredOn: string; // YYYY-MM-DD
+  scheduleType: "fixed" | "flexible";
+  workDays: number[];
+  shiftStart: string; // "HH:MM"
+  shiftEnd: string;
+  weeklyHours: string;
+};
+
 export type VpModalInitial = {
   id: string;
   fullName: string;
@@ -26,7 +36,7 @@ export type VpModalInitial = {
   hiredOn: string; // YYYY-MM-DD
   timeOffEnabled: boolean;
   clientIds: string[];
-  clientDates: Record<string, string>; // client id -> the day this VP was hired by that client (YYYY-MM-DD)
+  clientCfg: Record<string, ClientCfg>; // client id -> that client's date of hire and schedule for this VP
   photoUrl: string | null;
 };
 
@@ -46,6 +56,38 @@ function Labeled({ label, hint, children }: { label: string; hint?: string; chil
       {children}
       {hint && <span className="mt-1 block text-xs text-gray-500">{hint}</span>}
     </label>
+  );
+}
+
+function ScheduleEditor({ value, onChange }: { value: Pick<ClientCfg, "scheduleType" | "workDays" | "shiftStart" | "shiftEnd" | "weeklyHours">; onChange: (patch: Partial<ClientCfg>) => void }) {
+  const toggleDay = (n: number) => onChange({ workDays: value.workDays.includes(n) ? value.workDays.filter((x) => x !== n) : [...value.workDays, n] });
+  return (
+    <div>
+      <div className="mb-3 flex gap-2" role="group" aria-label="Schedule type">
+        {([["fixed", "Fixed shift"], ["flexible", "Flexible"]] as const).map(([v, label]) => (
+          <button key={v} type="button" aria-pressed={value.scheduleType === v} onClick={() => onChange({ scheduleType: v })} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${value.scheduleType === v ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
+        ))}
+      </div>
+      {value.scheduleType === "flexible" ? (
+        <>
+          <Labeled label="Target hours per week"><input aria-label="Target hours per week" type="number" min={1} max={80} step="0.5" value={value.weeklyHours} onChange={(e) => onChange({ weeklyHours: e.target.value })} className={FIELD} /></Labeled>
+          <p className="mt-2 text-xs text-gray-500">No fixed shift: any day, any hour. Never marked late or absent; the dashboard tracks the week&apos;s hours against the target.</p>
+        </>
+      ) : (
+        <>
+          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Work days">
+            {DAYS.map(([n, label]) => (
+              <button key={n} type="button" aria-pressed={value.workDays.includes(n)} onClick={() => toggleDay(n)} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${value.workDays.includes(n) ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <Labeled label="Shift starts"><input aria-label="Shift starts" type="time" value={value.shiftStart} onChange={(e) => onChange({ shiftStart: e.target.value })} className={FIELD} /></Labeled>
+            <Labeled label="Shift ends"><input aria-label="Shift ends" type="time" value={value.shiftEnd} onChange={(e) => onChange({ shiftEnd: e.target.value })} className={FIELD} /></Labeled>
+          </div>
+          <p className="mt-2 text-xs text-gray-500">Days are the days a shift <b>starts</b>. If the end is earlier than the start, the shift crosses midnight (for example 22:00 to 06:00). Leave both empty if there is no fixed shift.</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -83,7 +125,10 @@ export function VpModal({
   const [hiredOn, setHiredOn] = useState(initial?.hiredOn ?? "");
   const [timeOffEnabled, setTimeOffEnabled] = useState(initial?.timeOffEnabled ?? true);
   const [clientIds, setClientIds] = useState<string[]>(initial?.clientIds ?? []);
-  const [clientDates, setClientDates] = useState<Record<string, string>>(initial?.clientDates ?? {});
+  const [clientCfg, setClientCfg] = useState<Record<string, ClientCfg>>(initial?.clientCfg ?? {});
+  // what a client shows until its own schedule is set: the schedule typed in the (no-client) section
+  const cfgOf = (cid: string): ClientCfg => clientCfg[cid] ?? { hiredOn: hiredOn || todayKey(), scheduleType, workDays, shiftStart, shiftEnd, weeklyHours };
+  const setCfg = (cid: string, patch: Partial<ClientCfg>) => setClientCfg((m) => ({ ...m, [cid]: { ...cfgOf(cid), ...patch } }));
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(initial?.photoUrl ?? null);
   const [removePhoto, setRemovePhoto] = useState(false);
@@ -116,7 +161,7 @@ export function VpModal({
     data.set("hiredOn", hiredOn);
     data.set("timeOffEnabled", timeOffEnabled ? "1" : "0");
     workDays.forEach((d) => data.append("workDays", String(d)));
-    clientIds.forEach((c) => { data.append("clientIds", c); data.set(`clientHire:${c}`, clientDates[c] || hiredOn || todayKey()); });
+    clientIds.forEach((c) => { data.append("clientIds", c); data.set(`clientCfg:${c}`, JSON.stringify(cfgOf(c))); });
     if (photo) data.set("photo", photo);
     if (removePhoto) data.set("removePhoto", "1");
     startTransition(async () => {
@@ -195,46 +240,45 @@ export function VpModal({
           </span>
         </label>
 
-        <div className="rounded-xl border p-4">
-          <div className="mb-3 text-sm font-medium text-gray-700">Schedule</div>
-          <div className="mb-3 flex gap-2" role="group" aria-label="Schedule type">
-            {([["fixed", "Fixed shift"], ["flexible", "Flexible"]] as const).map(([v, label]) => (
-              <button key={v} type="button" aria-pressed={scheduleType === v} onClick={() => setScheduleType(v)} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${scheduleType === v ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
-            ))}
+        {clientIds.length === 0 && (
+          <div className="rounded-xl border p-4">
+            <div className="mb-3 text-sm font-medium text-gray-700">Schedule</div>
+            <ScheduleEditor
+              value={{ scheduleType, workDays, shiftStart, shiftEnd, weeklyHours }}
+              onChange={(p) => {
+                if (p.scheduleType !== undefined) setScheduleType(p.scheduleType);
+                if (p.workDays !== undefined) setWorkDays(p.workDays);
+                if (p.shiftStart !== undefined) setShiftStart(p.shiftStart);
+                if (p.shiftEnd !== undefined) setShiftEnd(p.shiftEnd);
+                if (p.weeklyHours !== undefined) setWeeklyHours(p.weeklyHours);
+              }}
+            />
+            <p className="mt-3 text-xs text-gray-500">Choose a client below to set a schedule for each client instead.</p>
           </div>
-          {scheduleType === "flexible" ? (
-            <>
-              <Labeled label="Target hours per week"><input aria-label="Target hours per week" type="number" min={1} max={80} step="0.5" value={weeklyHours} onChange={(e) => setWeeklyHours(e.target.value)} className={FIELD} /></Labeled>
-              <p className="mt-2 text-xs text-gray-500">No fixed shift: this VP can clock in any day and any hour. They are never marked late or absent. The dashboard tracks hours worked this week against the target.</p>
-            </>
-          ) : (
-            <>
-              <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Work days">
-                {DAYS.map(([n, label]) => (
-                  <button key={n} type="button" aria-pressed={workDays.includes(n)} onClick={() => setWorkDays(toggle(workDays, n))} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${workDays.includes(n) ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
-                ))}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <Labeled label="Shift starts"><input aria-label="Shift starts" type="time" value={shiftStart} onChange={(e) => setShiftStart(e.target.value)} className={FIELD} /></Labeled>
-                <Labeled label="Shift ends"><input aria-label="Shift ends" type="time" value={shiftEnd} onChange={(e) => setShiftEnd(e.target.value)} className={FIELD} /></Labeled>
-              </div>
-              <p className="mt-2 text-xs text-gray-500">Days are the days a shift <b>starts</b>. If the end is earlier than the start, the shift crosses midnight (for example 21:00 to 05:00). Leave both empty if there is no fixed shift.</p>
-            </>
-          )}
-        </div>
+        )}
 
         <div className="rounded-xl border p-4">
           <div className="mb-3 text-sm font-medium text-gray-700">Clients</div>
           <SearchPicker noun="clients" options={clients.map((c) => ({ id: c.id, label: c.name }))} selected={clientIds} onChange={setClientIds} />
           {clientIds.length > 0 && (
-            <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
-              <div className="text-xs text-gray-500">Date of hire per client. A VP can be hired by each client on a different day.</div>
-              {clientIds.map((cid) => (
-                <label key={cid} className="flex items-center justify-between gap-3 text-sm">
-                  <span className="min-w-0 truncate text-gray-700">{clients.find((c) => c.id === cid)?.name ?? "Client"}</span>
-                  <input aria-label={`Date of hire for ${clients.find((c) => c.id === cid)?.name ?? "client"}`} type="date" required value={clientDates[cid] || hiredOn || todayKey()} onChange={(e) => setClientDates((d) => ({ ...d, [cid]: e.target.value }))} className="w-44 shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-sm outline-none transition focus:bg-white focus:ring-2 focus:ring-blue-500" />
-                </label>
-              ))}
+            <div className="mt-4 space-y-4 border-t border-slate-100 pt-3">
+              <div className="text-xs text-gray-500">Each client has its own date of hire and schedule for this VP.</div>
+              {clientIds.map((cid) => {
+                const cfg = cfgOf(cid);
+                const name = clients.find((c) => c.id === cid)?.name ?? "Client";
+                return (
+                  <div key={cid} className="rounded-xl bg-slate-50 p-4" role="group" aria-label={`${name} schedule`}>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <span className="min-w-0 truncate text-sm font-semibold text-gray-800">{name}</span>
+                      <label className="flex shrink-0 items-center gap-2 text-xs text-gray-600">
+                        Date of hire
+                        <input aria-label={`Date of hire for ${name}`} type="date" required value={cfg.hiredOn} onChange={(e) => setCfg(cid, { hiredOn: e.target.value })} className="w-40 rounded-lg bg-white px-3 py-2 text-sm outline-none ring-1 ring-slate-200 transition focus:ring-2 focus:ring-blue-500" />
+                      </label>
+                    </div>
+                    <ScheduleEditor value={cfg} onChange={(p) => setCfg(cid, p)} />
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

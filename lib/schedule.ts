@@ -40,6 +40,8 @@ export type VpStatus = {
   shiftMinutes: number; // the VP's scheduled shift length (full-day measure)
   onBreak?: boolean; // clocked in and currently on a break
   clientId?: string | null; // the client chosen at clock-in (working kinds only)
+  scheduleClientId?: string | null; // whose schedule this status is about (VPs with several clients)
+  perClient?: { clientId: string; kind: VpKind; window: string }[]; // each client's own status (VPs with several clients)
 };
 
 export type ShiftWindow = { dateKey: string; start: Date; end: Date };
@@ -238,6 +240,16 @@ function parseHM(value: string | null): { h: number; m: number } | null {
 
 export const hasSchedule = (s: VpSchedule) => parseHM(s.shiftStart) !== null && parseHM(s.shiftEnd) !== null;
 
+// "Flexible · 45 hrs/wk" or "10PM-6AM, Mon-Fri" for a client's schedule line
+export function scheduleLabel(s: VpSchedule, weeklyHours?: number | null): string {
+  if (s.flexible) return weeklyHours ? `Flexible · ${weeklyHours} hrs/wk` : "Flexible";
+  const a = parseHM(s.shiftStart);
+  const b = parseHM(s.shiftEnd);
+  if (!a || !b) return "No shift set";
+  const t = (x: { h: number; m: number }) => `${x.h % 12 === 0 ? 12 : x.h % 12}${x.m ? ":" + String(x.m).padStart(2, "0") : ""}${x.h < 12 ? "AM" : "PM"}`;
+  return `${t(a)}-${t(b)}`;
+}
+
 export function scheduledMinutes(s: VpSchedule): number {
   const a = parseHM(s.shiftStart);
   const b = parseHM(s.shiftEnd);
@@ -386,7 +398,9 @@ export function computeVpStatus(args: {
   }
 
   if (!scheduled) {
-    return { kind: schedule.flexible ? "flexible" : "unscheduled", shift: "", window: "", hoursToday: 0, shiftMinutes };
+    const todayKey = localDateKey(now, schedule.timezone);
+    const todays = sessions.filter((x) => workDayKey(x.clockIn, schedule.timezone) === todayKey);
+    return { kind: schedule.flexible ? "flexible" : "unscheduled", shift: "", window: "", hoursToday: summarize(todays, now).minutes / 60, shiftMinutes };
   }
 
   const started = windows.filter((w) => w.start.getTime() <= nowMs);
@@ -521,5 +535,99 @@ export function describeSessions(schedule: VpSchedule, sessions: Session[]): Map
     });
   }
   for (const [dateKey, list] of g.unassigned) for (const s of list) out.set(s, { shiftDate: dateKey, lateMinutes: 0 });
+  return out;
+}
+
+
+/* ==========================================================================
+   A VP with several clients: every client has its own schedule.
+   A clock-in belongs to the client it was made for (an old record with no client, or one for a client that is no
+   longer linked, goes to the first client). With one client these behave exactly like the single-schedule functions.
+   ========================================================================== */
+
+export type ClientSchedule = { clientId: string; schedule: VpSchedule; weeklyHours?: number | null; lowerBound?: string };
+
+export function sessionsOfClient(all: Session[], cs: ClientSchedule, list: ClientSchedule[]): Session[] {
+  const known = new Set(list.map((x) => x.clientId));
+  const isFirst = list[0]?.clientId === cs.clientId;
+  return all.filter((s) => (s.clientId && known.has(s.clientId) ? s.clientId === cs.clientId : isFirst));
+}
+
+const MULTI_RANK: Record<VpKind, number> = { overdue: 0, stale: 1, late: 2, ontime: 3, soon: 4, leave: 5, done: 6, flexible: 7, unscheduled: 8 };
+
+export function computeMultiStatus(args: {
+  schedules: ClientSchedule[];
+  fallback: VpSchedule; // used when the VP has no client
+  sessions: Session[];
+  now: Date;
+  displayTz: string;
+  leaveDates?: Set<string>;
+  onBreak?: boolean;
+}): VpStatus {
+  const { schedules, fallback, sessions, now, displayTz, leaveDates, onBreak } = args;
+  if (schedules.length === 0) return computeVpStatus({ schedule: fallback, sessions, now, displayTz, leaveDates, onBreak });
+  if (schedules.length === 1) {
+    const st = computeVpStatus({ schedule: schedules[0].schedule, sessions, now, displayTz, leaveDates, onBreak });
+    return { ...st, scheduleClientId: schedules[0].clientId };
+  }
+  const each = schedules.map((cs) => ({
+    cs,
+    st: computeVpStatus({ schedule: cs.schedule, sessions: sessionsOfClient(sessions, cs, schedules), now, displayTz, leaveDates, onBreak }),
+  }));
+  const open = sessions.find((s) => !s.clockOut);
+  const openOwner = open ? (each.find((e) => e.cs.clientId === open.clientId) ?? each[0]) : null;
+  const chosen = openOwner ?? [...each].sort((a, b) => MULTI_RANK[a.st.kind] - MULTI_RANK[b.st.kind])[0];
+  return {
+    ...chosen.st,
+    hoursToday: each.reduce((n, e) => n + e.st.hoursToday, 0),
+    scheduleClientId: chosen.cs.clientId,
+    perClient: each.map((e) => ({ clientId: e.cs.clientId, kind: e.st.kind, window: e.st.window })),
+  };
+}
+
+// The weekly time log of a VP with several clients: hours add up across clients; late/absent come from each client's own shift
+export function buildWeekLogMulti(args: {
+  schedules: ClientSchedule[];
+  fallback: VpSchedule;
+  sessions: Session[];
+  now: Date;
+  weekStart: string;
+  lowerBound: string;
+  leaveDates?: Set<string>;
+  leavePay?: Map<string, "PTO" | "UTO">;
+  halfDates?: Set<string>;
+}): DayLog[] {
+  const { schedules, fallback, sessions, lowerBound, ...rest } = args;
+  if (schedules.length === 0) return buildWeekLog({ schedule: fallback, sessions, lowerBound, ...rest });
+  const logs = schedules.map((cs) =>
+    buildWeekLog({ schedule: cs.schedule, sessions: schedules.length === 1 ? sessions : sessionsOfClient(sessions, cs, schedules), lowerBound: cs.lowerBound ?? lowerBound, ...rest })
+  );
+  if (logs.length === 1) return logs[0];
+  return logs[0].map((d, i) => {
+    const days = logs.map((l) => l[i]);
+    const any = days.some((x) => x.minutes !== null);
+    return {
+      ...d,
+      minutes: any ? days.reduce((n, x) => n + (x.minutes ?? 0), 0) : null,
+      lateMinutes: Math.max(...days.map((x) => x.lateMinutes)),
+      live: days.some((x) => x.live),
+      noClockOut: days.some((x) => x.noClockOut),
+    };
+  });
+}
+
+export function sessionsForDayMulti(schedules: ClientSchedule[], fallback: VpSchedule, sessions: Session[], dateKey: string): Session[] {
+  if (schedules.length === 0) return sessionsForDay(fallback, sessions, dateKey);
+  if (schedules.length === 1) return sessionsForDay(schedules[0].schedule, sessions, dateKey);
+  const out = new Set<Session>();
+  for (const cs of schedules) for (const s of sessionsForDay(cs.schedule, sessionsOfClient(sessions, cs, schedules), dateKey)) out.add(s);
+  return [...out].sort((a, b) => a.clockIn.getTime() - b.clockIn.getTime());
+}
+
+export function describeSessionsMulti(schedules: ClientSchedule[], fallback: VpSchedule, sessions: Session[]): Map<Session, { shiftDate: string; lateMinutes: number }> {
+  if (schedules.length === 0) return describeSessions(fallback, sessions);
+  if (schedules.length === 1) return describeSessions(schedules[0].schedule, sessions);
+  const out = new Map<Session, { shiftDate: string; lateMinutes: number }>();
+  for (const cs of schedules) for (const [k, v] of describeSessions(cs.schedule, sessionsOfClient(sessions, cs, schedules))) out.set(k, v);
   return out;
 }

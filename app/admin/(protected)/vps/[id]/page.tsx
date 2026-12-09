@@ -6,12 +6,13 @@ import { loadAlerts, loadLeaveTypes, loadVpEntries, loadVpProfile, type TimeEntr
 import { formatMinutesHHMM } from "@/lib/duration";
 import {
   addDaysKey,
-  buildWeekLog,
+  buildWeekLogMulti,
+  scheduleLabel,
+  sessionsForDayMulti,
   clockLabel,
   expandHalfDates,
   expandLeavePay,
   parseDateKey,
-  sessionsForDay,
   weekStartKey,
   weekTotalMinutes,
   type Session,
@@ -39,7 +40,7 @@ import { inCurrentPeriod } from "@/lib/leave-period";
 import { Avatar } from "@/app/_components/avatar";
 import { UrlDialog } from "@/app/_components/url-dialog";
 import { appOrigin } from "@/lib/app-url";
-import { loadClients } from "@/lib/data";
+import { clientSchedules, loadClients } from "@/lib/data";
 import { decryptToken } from "@/lib/token";
 import { getTimeZones } from "@/lib/validation";
 import { ArchiveDialog } from "@/app/admin/archive-dialog";
@@ -143,10 +144,10 @@ export default async function VpProfilePage({
   const viewingThisWeek = viewStart === thisWeekStart;
 
   const leavePay = expandLeavePay(profile.leave.requests, vp.schedule.workDays);
-  const logArgs = { schedule: vp.schedule, sessions, now, lowerBound, leaveDates: profile.leaveDates, leavePay, halfDates: expandHalfDates(profile.leave.requests) };
-  const log = buildWeekLog({ ...logArgs, weekStart: viewStart });
+  const logArgs = { schedules: clientSchedules(vp), fallback: vp.schedule, sessions, now, lowerBound, leaveDates: profile.leaveDates, leavePay, halfDates: expandHalfDates(profile.leave.requests) };
+  const log = buildWeekLogMulti({ ...logArgs, weekStart: viewStart });
   const thisWeekMinutes = weekTotalMinutes(
-    viewingThisWeek ? log : buildWeekLog({ ...logArgs, weekStart: thisWeekStart })
+    viewingThisWeek ? log : buildWeekLogMulti({ ...logArgs, weekStart: thisWeekStart })
   );
 
   const fullDay = d.shiftMinutes;
@@ -230,9 +231,9 @@ export default async function VpProfilePage({
   const entryById = new Map(entries.map((e) => [e.id, e]));
   const entrySessions: Session[] = entries.map((e) => ({ id: e.id, clockIn: new Date(e.clockIn), clockOut: e.clockOut ? new Date(e.clockOut) : null, clientId: e.clientId, noClockOut: e.noClockOut }));
   const entriesOnDay = (key: string): TimeEntry[] =>
-    sessionsForDay(vp.schedule, entrySessions, key).map((s) => entryById.get(s.id ?? "")).filter((e): e is TimeEntry => Boolean(e));
+    sessionsForDayMulti(clientSchedules(vp), vp.schedule, entrySessions, key).map((s) => entryById.get(s.id ?? "")).filter((e): e is TimeEntry => Boolean(e));
   const clientNames: Record<string, string> = Object.fromEntries(vp.clients.map((c) => [c.id, c.company_name]));
-  const calWeeks = gridStart ? Array.from({ length: 6 }, (_, i) => buildWeekLog({ ...logArgs, sessions: entrySessions, weekStart: addDaysKey(gridStart, i * 7) })) : [];
+  const calWeeks = gridStart ? Array.from({ length: 6 }, (_, i) => buildWeekLogMulti({ ...logArgs, sessions: entrySessions, weekStart: addDaysKey(gridStart, i * 7) })) : [];
   const calEntries: Record<string, TimeEntry[]> = {};
   for (const wk of calWeeks) for (const dd of wk) calEntries[dd.key] = entriesOnDay(dd.key);
   const entriesCloseHref = calMonth ? url({ cal: calMonth, cday: entriesDay }) : url();
@@ -304,7 +305,7 @@ export default async function VpProfilePage({
               </div>
               <div>
                 <div className="text-2xl font-semibold tabular-nums">{formatMinutesHHMM(thisWeekMinutes)}</div>
-                <div className="text-sm text-gray-500">{vp.schedule.flexible && vp.weeklyHours ? `This week / ${vp.weeklyHours} hrs target` : "This week"}</div>
+                <div className="text-sm text-gray-500">This week</div>
               </div>
             </div>
 
@@ -321,6 +322,7 @@ export default async function VpProfilePage({
                     <div className="min-w-0">
                       <div className="truncate font-semibold">{c.company_name}</div>
                       <div className="text-xs text-gray-500">Hired on {usDate(c.hired_on ?? vp.hiredOn)}</div>
+                      <div className="text-xs text-gray-500">Schedule: {scheduleLabel(c.schedule, c.weeklyHours)}</div>
                     </div>
                   </div>
                 ))
@@ -563,7 +565,19 @@ export default async function VpProfilePage({
             hiredOn: vp.hiredOn,
             timeOffEnabled: vp.timeOffEnabled,
             clientIds: vp.clients.map((c) => c.id),
-            clientDates: Object.fromEntries(vp.clients.map((c) => [c.id, c.hired_on ?? vp.hiredOn])),
+            clientCfg: Object.fromEntries(
+              vp.clients.map((c) => [
+                c.id,
+                {
+                  hiredOn: c.hired_on ?? vp.hiredOn,
+                  scheduleType: c.schedule.flexible ? "flexible" : "fixed",
+                  workDays: c.schedule.workDays,
+                  shiftStart: (c.schedule.shiftStart ?? "").slice(0, 5),
+                  shiftEnd: (c.schedule.shiftEnd ?? "").slice(0, 5),
+                  weeklyHours: c.weeklyHours != null ? String(c.weeklyHours) : "40",
+                },
+              ])
+            ),
             photoUrl: vp.photoPath ? `/admin/files/${vp.photoPath}` : null,
           }}
         />

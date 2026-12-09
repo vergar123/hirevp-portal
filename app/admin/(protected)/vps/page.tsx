@@ -63,6 +63,8 @@ function buildHref(p: ListParams, overrides: Partial<ListParams> = {}, extra: Re
   return qs ? `/admin/vps?${qs}` : "/admin/vps";
 }
 
+const clientLabel = (row: VpWithStatus, id: string) => row.clients.find((c) => c.id === id)?.company_name ?? "";
+
 function StatusBlock({ row }: { row: VpWithStatus }) {
   const { live: d, clients } = row;
   const base = "flex min-w-0 flex-1 flex-col items-center justify-center px-3 text-center";
@@ -215,7 +217,7 @@ export default async function VpsPage({
                         className={`relative z-10 inline-flex max-w-full items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${pill.box}`}
                       >
                         <span className={`h-2 w-2 shrink-0 rounded-full ${pill.dot}`} />
-                        <span className="truncate">{pillText(d)}</span>
+                        <span className="truncate">{pillText(d)}{d.perClient && d.perClient.length > 1 && d.scheduleClientId ? ` · ${clientLabel(row, d.scheduleClientId)}` : ""}</span>
                       </div>
                       <span
                         title={row.employmentType === "part_time" ? "Part-time" : "Full-time"}

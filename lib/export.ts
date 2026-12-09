@@ -5,7 +5,7 @@ import ExcelJS from "exceljs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "./attendance-rules";
 import { formatMinutesHHMM } from "./duration";
-import { describeSessions, isValidTimeZone, localParts, parseDateKey, sessionMinutes, zonedToInstant, addDaysKey, type Session, type VpSchedule } from "./schedule";
+import { describeSessionsMulti, type ClientSchedule, isValidTimeZone, localParts, parseDateKey, sessionMinutes, zonedToInstant, addDaysKey, type Session, type VpSchedule } from "./schedule";
 
 const MAX_ROWS = 50_000;
 const PAGE = 1000;
@@ -59,7 +59,7 @@ export async function buildReport(supabase: SupabaseClient, f: ExportFilters): P
   for (let from = 0; ; from += PAGE) {
     let q = supabase
       .from("attendance_records")
-      .select("id, vp_id, clock_in_at, clock_out_at, no_clock_out, notes, vps!inner(full_name, email, timezone, work_days, shift_start, shift_end, schedule_type, archived_at), clients(company_name, contact_name)")
+      .select("id, vp_id, client_id, clock_in_at, clock_out_at, no_clock_out, notes, vps!inner(full_name, email, timezone, work_days, shift_start, shift_end, schedule_type, archived_at), clients(company_name, contact_name)")
       .is("vps.archived_at", null) // archived VPs are left out
       .gte("clock_in_at", fromIso)
       .lt("clock_in_at", toIso)
@@ -79,14 +79,34 @@ export async function buildReport(supabase: SupabaseClient, f: ExportFilters): P
   const byVp = new Map<string, Raw[]>();
   for (const r of raw) byVp.set(String(r.vp_id), [...(byVp.get(String(r.vp_id)) ?? []), r]);
 
+  // each client's own schedule for these VPs (a link with no schedule of its own follows the VP's)
+  const { data: links, error: linkError } = await supabase
+    .from("client_vp_assignments")
+    .select("vp_id, client_id, schedule_type, work_days, shift_start, shift_end, created_at")
+    .in("vp_id", [...byVp.keys()])
+    .order("created_at", { ascending: false }); // newest link wins
+  if (linkError) throw new Error(linkError.message);
+
   const now = new Date();
   const rows: ReportRow[] = [];
   for (const list of byVp.values()) {
     const vp = one(list[0].vps);
     const tz = isValidTimeZone(String(vp.timezone)) ? String(vp.timezone) : "UTC";
     const schedule: VpSchedule = { timezone: tz, workDays: Array.isArray(vp.work_days) ? (vp.work_days as number[]).map(Number) : [1, 2, 3, 4, 5], shiftStart: vp.shift_start ? String(vp.shift_start) : null, shiftEnd: vp.shift_end ? String(vp.shift_end) : null, flexible: vp.schedule_type === "flexible" };
-    const sessions: Session[] = list.map((r) => ({ clockIn: new Date(String(r.clock_in_at)), clockOut: r.clock_out_at ? new Date(String(r.clock_out_at)) : null, noClockOut: r.no_clock_out === true }));
-    const info = describeSessions(schedule, sessions);
+    const sessions: Session[] = list.map((r) => ({ clientId: r.client_id ? String(r.client_id) : null, clockIn: new Date(String(r.clock_in_at)), clockOut: r.clock_out_at ? new Date(String(r.clock_out_at)) : null, noClockOut: r.no_clock_out === true }));
+    const seen = new Set<string>();
+    const schedules: ClientSchedule[] = [];
+    for (const l of (links ?? []) as Raw[]) {
+      if (String(l.vp_id) !== String(list[0].vp_id) || seen.has(String(l.client_id))) continue;
+      seen.add(String(l.client_id));
+      schedules.push({
+        clientId: String(l.client_id),
+        schedule: l.schedule_type
+          ? { timezone: tz, workDays: Array.isArray(l.work_days) ? (l.work_days as number[]).map(Number) : schedule.workDays, shiftStart: l.shift_start ? String(l.shift_start) : null, shiftEnd: l.shift_end ? String(l.shift_end) : null, flexible: l.schedule_type === "flexible" }
+          : schedule,
+      });
+    }
+    const info = describeSessionsMulti(schedules, schedule, sessions);
     list.forEach((r, i) => {
       const s = sessions[i];
       const m = sessionMinutes(s, now);
