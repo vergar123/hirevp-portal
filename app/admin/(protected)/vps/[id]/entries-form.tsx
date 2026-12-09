@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatMinutesHHMM } from "@/lib/duration";
 import { addDaysKey, clockLabel, dateKeyOf, localParts, parseDateKey, zonedToInstant } from "@/lib/schedule";
 import type { TimeEntry } from "@/lib/data";
-import { PlusIcon, TrashIcon } from "../../icons";
+import { PencilIcon, PlusIcon, TrashIcon } from "../../icons";
 import { saveEntriesAction, type EntryEdit } from "./entry-actions";
 
 type ClientOption = { id: string; name: string };
@@ -45,6 +45,34 @@ const outDateOf = (r: Row) => (r.outTime <= r.inTime ? addDaysKey(r.inDate, 1) :
 function niceDate(key: string): string {
   const d = parseDateKey(key);
   return d ? new Date(Date.UTC(d.y, d.m - 1, d.d)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : key;
+}
+
+// The client is shown as a locked text box with a pen beside it. Click the box (or the pen) and it turns into a dropdown.
+function ClientPicker({ value, options, onChange }: { value: string; options: ClientOption[]; onChange: (id: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const select = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    select.current?.focus();
+    try { select.current?.showPicker(); } catch { /* the browser opens it on the next click instead */ }
+  }, [editing]);
+
+  if (editing) {
+    return (
+      <select ref={select} aria-label="Client" value={value} onChange={(ev) => { onChange(ev.target.value); setEditing(false); }} onBlur={() => setEditing(false)} className={FIELD}>
+        <option value="">No client</option>
+        {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <input readOnly tabIndex={-1} aria-label="Client" value={options.find((c) => c.id === value)?.name ?? "No client"} onClick={() => setEditing(true)} title="Click to change the client" className={`${FIELD} cursor-pointer bg-slate-100 text-gray-700`} />
+      <button type="button" aria-label="Change client" title="Change client" onClick={() => setEditing(true)} className="cursor-pointer rounded-lg border border-slate-300 bg-white p-2.5 text-gray-600 transition hover:border-blue-600 hover:text-blue-600">
+        <PencilIcon className="h-4 w-4" />
+      </button>
+    </div>
+  );
 }
 
 export function EntriesForm({
@@ -177,13 +205,10 @@ export function EntriesForm({
                 </label>
               </div>
               {options.length > 0 && (
-                <label className="mt-3 block text-sm">
+                <div className="mt-3 text-sm">
                   <span className="mb-1 block font-medium text-gray-700">Client</span>
-                  <select value={r.clientId} onChange={(ev) => update(r.key, { clientId: ev.target.value })} className={FIELD}>
-                    <option value="">No client</option>
-                    {options.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </label>
+                  <ClientPicker value={r.clientId} options={options} onChange={(id) => update(r.key, { clientId: id })} />
+                </div>
               )}
               {e && e.breaks.length > 0 && (
                 <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
