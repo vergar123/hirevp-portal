@@ -17,6 +17,7 @@ export const RANK: Record<VpKind, number> = {
   leave: 5,
   done: 6,
   unscheduled: 7,
+  flexible: 6,
 };
 
 // Text inside the colored pill under each VP's name
@@ -42,6 +43,8 @@ function basePillText(d: VpStatus): string {
       return "Shift completed";
     case "unscheduled":
       return "No schedule set";
+    case "flexible":
+      return "Flexible schedule";
     case "leave":
       return "On approved time off";
   }
@@ -75,6 +78,8 @@ export function chipFromStatus(d: VpStatus): { tone: ChipTone; label: string; hi
         : { tone: "idle", label: "Not scheduled", hint: "No upcoming shift" };
     case "unscheduled":
       return { tone: "idle", label: "No schedule", hint: "This VP has no shift set yet" };
+    case "flexible":
+      return { tone: "idle", label: "Flexible", hint: "Flexible schedule: not clocked in right now" };
     case "leave":
       return { tone: "idle", label: "On leave", hint: "Approved time off today" };
   }

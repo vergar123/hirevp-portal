@@ -23,11 +23,12 @@ export type VpSchedule = {
   workDays: number[]; // ISO weekdays (1 = Mon ... 7 = Sun) on which a shift STARTS
   shiftStart: string | null; // "HH:MM" or "HH:MM:SS", wall-clock in the VP's time zone
   shiftEnd: string | null;
+  flexible?: boolean; // no fixed shift: clock in any time, never late or absent
 };
 
 export type Session = { id?: string; clockIn: Date; clockOut: Date | null; clientId?: string | null; noClockOut?: boolean }; // noClockOut: closed by the system at the 24-hour cap
 
-export type VpKind = "overdue" | "late" | "ontime" | "soon" | "done" | "stale" | "unscheduled" | "leave";
+export type VpKind = "overdue" | "late" | "ontime" | "soon" | "done" | "stale" | "unscheduled" | "flexible" | "leave";
 
 export type VpStatus = {
   kind: VpKind;
@@ -385,7 +386,7 @@ export function computeVpStatus(args: {
   }
 
   if (!scheduled) {
-    return { kind: "unscheduled", shift: "", window: "", hoursToday: 0, shiftMinutes };
+    return { kind: schedule.flexible ? "flexible" : "unscheduled", shift: "", window: "", hoursToday: 0, shiftMinutes };
   }
 
   const started = windows.filter((w) => w.start.getTime() <= nowMs);

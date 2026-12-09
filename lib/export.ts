@@ -59,7 +59,7 @@ export async function buildReport(supabase: SupabaseClient, f: ExportFilters): P
   for (let from = 0; ; from += PAGE) {
     let q = supabase
       .from("attendance_records")
-      .select("id, vp_id, clock_in_at, clock_out_at, no_clock_out, notes, vps!inner(full_name, email, timezone, work_days, shift_start, shift_end, archived_at), clients(company_name, contact_name)")
+      .select("id, vp_id, clock_in_at, clock_out_at, no_clock_out, notes, vps!inner(full_name, email, timezone, work_days, shift_start, shift_end, schedule_type, archived_at), clients(company_name, contact_name)")
       .is("vps.archived_at", null) // archived VPs are left out
       .gte("clock_in_at", fromIso)
       .lt("clock_in_at", toIso)
@@ -84,7 +84,7 @@ export async function buildReport(supabase: SupabaseClient, f: ExportFilters): P
   for (const list of byVp.values()) {
     const vp = one(list[0].vps);
     const tz = isValidTimeZone(String(vp.timezone)) ? String(vp.timezone) : "UTC";
-    const schedule: VpSchedule = { timezone: tz, workDays: Array.isArray(vp.work_days) ? (vp.work_days as number[]).map(Number) : [1, 2, 3, 4, 5], shiftStart: vp.shift_start ? String(vp.shift_start) : null, shiftEnd: vp.shift_end ? String(vp.shift_end) : null };
+    const schedule: VpSchedule = { timezone: tz, workDays: Array.isArray(vp.work_days) ? (vp.work_days as number[]).map(Number) : [1, 2, 3, 4, 5], shiftStart: vp.shift_start ? String(vp.shift_start) : null, shiftEnd: vp.shift_end ? String(vp.shift_end) : null, flexible: vp.schedule_type === "flexible" };
     const sessions: Session[] = list.map((r) => ({ clockIn: new Date(String(r.clock_in_at)), clockOut: r.clock_out_at ? new Date(String(r.clock_out_at)) : null, noClockOut: r.no_clock_out === true }));
     const info = describeSessions(schedule, sessions);
     list.forEach((r, i) => {

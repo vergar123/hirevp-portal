@@ -29,6 +29,8 @@ export type VpOverview = {
     created_at: string;
     employment_type?: "full_time" | "part_time";
     time_off_enabled?: boolean;
+    schedule_type?: "fixed" | "flexible";
+    weekly_hours?: number | null;
   };
   clients: VpClient[];
   open_session: { id: string; clock_in_at: string; client_id: string | null } | null;
@@ -75,6 +77,7 @@ export const scheduleOf = (vp: VpOverview["vp"]): VpSchedule => ({
   workDays: vp.work_days.map(Number),
   shiftStart: vp.shift_start,
   shiftEnd: vp.shift_end,
+  flexible: vp.schedule_type === "flexible",
 });
 
 export const toSessions = (rows: { clock_in_at: string; clock_out_at: string | null; client_id: string | null; no_clock_out?: boolean }[]): Session[] =>

@@ -26,7 +26,8 @@ export type ClientLink = {
   id: string;
   company_name: string;
   contact_name: string | null;
-  started_at: string; // "Hired on", YYYY-MM-DD
+  started_at: string; // when the link began (YYYY-MM-DD): the earliest day that can be marked absent
+  hired_on: string | null; // this client's own date of hire for the VP (null = use the VP's hire date)
 };
 
 export type VpRecord = {
@@ -38,6 +39,7 @@ export type VpRecord = {
   status: string; // active | paused | offboarded
   timezone: string;
   schedule: VpSchedule;
+  weeklyHours: number | null; // target hours per week (flexible VPs)
   createdAt: string; // ISO
   employmentType: "full_time" | "part_time";
   hiredOn: string; // YYYY-MM-DD: drives the 3-month and 1-year time-off alerts
@@ -133,6 +135,7 @@ function toVpRecord(row: Raw): VpRecord {
         company_name: String(c.company_name),
         contact_name: c.contact_name ? String(c.contact_name) : null,
         started_at: String(a.started_at),
+        hired_on: a.hired_on ? String(a.hired_on) : null,
       });
     }
   }
@@ -149,7 +152,9 @@ function toVpRecord(row: Raw): VpRecord {
       workDays: Array.isArray(row.work_days) ? (row.work_days as number[]).map(Number) : [1, 2, 3, 4, 5],
       shiftStart: row.shift_start ? String(row.shift_start) : null,
       shiftEnd: row.shift_end ? String(row.shift_end) : null,
+      flexible: row.schedule_type === "flexible",
     },
+    weeklyHours: row.weekly_hours != null ? Number(row.weekly_hours) : null,
     createdAt: String(row.created_at),
     employmentType: row.employment_type === "part_time" ? "part_time" : "full_time",
     hiredOn: row.hired_on ? String(row.hired_on) : String(row.created_at).slice(0, 10),
@@ -167,8 +172,8 @@ const toSession = (r: Raw): Session => ({
 });
 
 const VP_COLUMNS =
-  "id, full_name, email, phone, photo_path, status, timezone, work_days, shift_start, shift_end, created_at, employment_type, hired_on, time_off_enabled, archived_at, " +
-  "client_vp_assignments(started_at, ended_at, clients(id, company_name, contact_name, archived_at))";
+  "id, full_name, email, phone, photo_path, status, timezone, work_days, shift_start, shift_end, created_at, employment_type, hired_on, time_off_enabled, archived_at, schedule_type, weekly_hours, " +
+  "client_vp_assignments(started_at, hired_on, ended_at, clients(id, company_name, contact_name, archived_at))";
 
 /* ------------------------------ VPs ------------------------------ */
 

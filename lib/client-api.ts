@@ -52,11 +52,12 @@ export type ClientLeaveRequest = {
 export type ClientLeave = { vp_id: string; year: number; period_start?: string | null; total: number; used: number; pending: number; remaining: number; requests: ClientLeaveRequest[] };
 export type ClientNotification = { id: string; title: string; body: string | null; created_at: string; read: boolean };
 
-export const scheduleOfVp = (v: Pick<ClientVp, "timezone" | "work_days" | "shift_start" | "shift_end">): VpSchedule => ({
+export const scheduleOfVp = (v: Pick<ClientVp, "timezone" | "work_days" | "shift_start" | "shift_end"> & { schedule_type?: string }): VpSchedule => ({
   timezone: v.timezone,
   workDays: v.work_days.map(Number),
   shiftStart: v.shift_start,
   shiftEnd: v.shift_end,
+  flexible: v.schedule_type === "flexible",
 });
 
 type SessionRow = { vp_id: string; id: string; clock_in_at: string; clock_out_at: string | null; no_clock_out?: boolean };

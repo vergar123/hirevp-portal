@@ -124,6 +124,25 @@ export default async function VpHoursPage({
   const working = status.kind === "ontime" || status.kind === "late";
   const workingClient = clients.find((c) => c.id === overview.open_session?.client_id) ?? clients[0];
   const clientName = (c: (typeof clients)[number]) => c.contact_name || c.company_name;
+  const nameOfClient = (id: string | null | undefined) => {
+    const c = clients.find((x) => x.id === id);
+    return c ? clientName(c) : "No client";
+  };
+  const firstName = vp.full_name.trim().split(/\s+/)[0] || "there";
+  const flexible = vp.schedule_type === "flexible";
+  const weeklyTarget = flexible && vp.weekly_hours ? Number(vp.weekly_hours) : null;
+
+  // hours of the viewed week, per client
+  const weekByClient = new Map<string, number>();
+  for (let i = 0; i < 7; i++) {
+    for (const s of sessionsForDay(schedule, sessions, addDaysKey(viewStart, i))) {
+      const m = sessionMinutes(s, now);
+      if (m.invalid) continue;
+      const k = s.clientId ?? "none";
+      weekByClient.set(k, (weekByClient.get(k) ?? 0) + m.minutes);
+    }
+  }
+  const weekRows = [...weekByClient.entries()].map(([id, minutes]) => ({ id, name: id === "none" ? "No client" : nameOfClient(id), minutes })).sort((a, b) => b.minutes - a.minutes);
   const logoUrl = (c: (typeof clients)[number]) => (c.logo_path ? `/vp/${token}/logo/${c.id}?v=${encodeURIComponent(c.logo_path)}` : null);
 
   // month grid for the calendar
@@ -162,6 +181,10 @@ export default async function VpHoursPage({
 
         {/* ---------------- left: client, hours, status ---------------- */}
         <div className="space-y-4">
+          <section className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-5 text-white shadow-md">
+            <h1 className="text-2xl font-semibold">Hello, {firstName}! 👋</h1>
+            <p className="mt-1 text-sm text-blue-100">{working ? "You're clocked in. Have a great shift!" : "Here are your hours and time off."}</p>
+          </section>
           <section className={card}>
             {clients.length === 0 ? (
               <p className="p-6 text-sm text-gray-500">No client assigned yet.</p>
@@ -171,7 +194,7 @@ export default async function VpHoursPage({
                   <div className="flex items-center gap-4 p-6">
                     <Avatar name={clientName(c)} photoUrl={logoUrl(c)} size="lg" />
                     <div>
-                      <h1 className="text-2xl font-semibold leading-tight">{clientName(c)}</h1>
+                      <h2 className="text-2xl font-semibold leading-tight">{clientName(c)}</h2>
                       <span className="mt-1 inline-block rounded-full border px-2 py-0.5 text-xs font-medium">Client</span>
                     </div>
                   </div>
@@ -237,6 +260,30 @@ export default async function VpHoursPage({
               {log.map((d) => (
                 <div key={d.key} className="flex items-center justify-center px-0.5 py-5"><DayPill day={d} /></div>
               ))}
+            </div>
+            <div className="border-t border-slate-100 px-5 py-4">
+              <div className="mb-2 flex items-center justify-between text-sm">
+                <span className="font-semibold">Hours by client</span>
+                <span className="text-gray-500">{rangeLabel}</span>
+              </div>
+              {weekRows.length === 0 ? (
+                <p className="text-sm text-gray-500">No hours logged this week.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {weekRows.map((r) => (
+                    <li key={r.id} className="flex items-center justify-between py-2"><span className="min-w-0 truncate">{r.name}</span><span className="font-semibold tabular-nums">{formatMinutesHHMM(r.minutes)} hrs</span></li>
+                  ))}
+                  {weekRows.length > 1 && (
+                    <li className="flex items-center justify-between py-2 text-gray-600"><span>Total</span><span className="font-semibold tabular-nums">{formatMinutesHHMM(weekRows.reduce((n, r) => n + r.minutes, 0))} hrs</span></li>
+                  )}
+                </ul>
+              )}
+              {weeklyTarget && viewStart === thisWeekStart && (
+                <div className="mt-3">
+                  <div className="mb-1 flex justify-between text-xs text-gray-500"><span>Flexible schedule: weekly target</span><span>{formatMinutesHHMM(thisWeekMinutes)} / {weeklyTarget} hrs</span></div>
+                  <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, (thisWeekMinutes / (weeklyTarget * 60)) * 100)}%` }} /></div>
+                </div>
+              )}
             </div>
           </section>
 
@@ -329,6 +376,9 @@ export default async function VpHoursPage({
                   >
                     <div className={`text-xs ${inMonth ? "font-medium text-gray-700" : "text-gray-400"}`}>{Number(key.slice(8))}</div>
                     {inMonth && <div className="mt-1"><DayPill day={d} /></div>}
+                    {inMonth && [...new Set(sessionsForDay(schedule, sessions, key).map((x) => nameOfClient(x.clientId)))].slice(0, 2).map((n) => (
+                      <div key={n} className="mt-0.5 truncate text-center text-[10px] leading-tight text-gray-500">{n}</div>
+                    ))}
                   </Link>
                 ))}
               </div>
@@ -342,12 +392,18 @@ export default async function VpHoursPage({
                 <div className="mb-2 flex items-center gap-2 font-semibold"><ClockIcon className="h-4 w-4" />{selected ? dateLabel(selected) : "Pick a day"}</div>
                 {selected && leaveDates.has(selected) && dayEntries.length === 0 && <p className="font-medium text-emerald-800">Approved time off ({leavePay.get(selected) ?? "PTO"})</p>}
                 {selected && dayEntries.length === 0 && !leaveDates.has(selected) && <p className="text-gray-500">No time entries for this date</p>}
+                {dayEntries.length > 1 && (
+                  <p className="mb-2 text-xs text-gray-500">
+                    {[...dayEntries.reduce((mp, x) => mp.set(nameOfClient(x.clientId), (mp.get(nameOfClient(x.clientId)) ?? 0) + (sessionMinutes(x, now).invalid ? 0 : sessionMinutes(x, now).minutes)), new Map<string, number>())].map(([n, m]) => `${n}: ${formatMinutesHHMM(m)} hrs`).join(" · ")}
+                  </p>
+                )}
                 <ul className="space-y-2">
                   {dayEntries.map((s) => {
                     const m = sessionMinutes(s, now);
                     return (
                       <li key={s.clockIn.toISOString()} className="rounded-xl bg-slate-50 px-3 py-2">
                         <div>{clockLabel(s.clockIn, tz)} → {s.clockOut ? clockLabel(s.clockOut, tz) : m.invalid ? "no clock-out" : "now"}</div>
+                        <div className="text-xs font-medium text-blue-700">{nameOfClient(s.clientId)}</div>
                         <div className="text-xs text-gray-500">{m.invalid ? "No clock-out recorded" : `${formatMinutesHHMM(m.minutes)} hrs`}</div>
                       </li>
                     );

@@ -21,6 +21,8 @@ function statusLine(s: ClientVpState): ReactNode {
       return "Starts later today";
     case "unscheduled":
       return "No schedule set";
+    case "flexible":
+      return "Flexible schedule";
     default:
       return "Not clocked in";
   }

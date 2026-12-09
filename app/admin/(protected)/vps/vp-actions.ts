@@ -29,6 +29,10 @@ export async function saveVpAction(formData: FormData): Promise<VpSaveResult> {
   const employmentType = String(formData.get("employmentType") ?? "full_time");
   const hiredOn = String(formData.get("hiredOn") ?? "").trim();
   const timeOffEnabled = formData.get("timeOffEnabled") !== "0";
+  const scheduleType = String(formData.get("scheduleType") ?? "fixed");
+  const weeklyHoursRaw = String(formData.get("weeklyHours") ?? "").trim();
+  const clientHire: Record<string, string> = {};
+  for (const c of clientIds) clientHire[c] = String(formData.get(`clientHire:${c}`) ?? "").trim();
   const photo = formData.get("photo");
   const removePhoto = formData.get("removePhoto") === "1";
 
@@ -41,10 +45,15 @@ export async function saveVpAction(formData: FormData): Promise<VpSaveResult> {
   if (employmentType !== "full_time" && employmentType !== "part_time") return { error: "Choose full-time or part-time." };
   if (hiredOn && (!/^\d{4}-\d{2}-\d{2}$/.test(hiredOn) || !parseDateKey(hiredOn))) return { error: "Enter a valid hire date." };
   if (!clientIds.every(isUuid)) return { error: "Invalid client selected." };
-  if (Boolean(shiftStart) !== Boolean(shiftEnd)) return { error: "Set both the shift start and the shift end, or leave both empty." };
-  if (shiftStart && (!TIME_RE.test(shiftStart) || !TIME_RE.test(shiftEnd))) return { error: "Enter the shift times like 21:00." };
-  if (shiftStart && shiftStart === shiftEnd) return { error: "The shift start and end can't be the same time." };
-  if (shiftStart && workDays.length === 0) return { error: "Pick the days this VP works." };
+  for (const c of clientIds) if (clientHire[c] && (!/^\d{4}-\d{2}-\d{2}$/.test(clientHire[c]) || !parseDateKey(clientHire[c]))) return { error: "Enter a valid date of hire for each client." };
+  if (scheduleType !== "fixed" && scheduleType !== "flexible") return { error: "Choose a fixed or flexible schedule." };
+  const flexible = scheduleType === "flexible";
+  const weeklyHours = weeklyHoursRaw === "" ? null : Number(weeklyHoursRaw);
+  if (flexible && weeklyHours !== null && (!Number.isFinite(weeklyHours) || weeklyHours <= 0 || weeklyHours > 80)) return { error: "Weekly hours must be between 1 and 80." };
+  if (!flexible && Boolean(shiftStart) !== Boolean(shiftEnd)) return { error: "Set both the shift start and the shift end, or leave both empty." };
+  if (!flexible && shiftStart && (!TIME_RE.test(shiftStart) || !TIME_RE.test(shiftEnd))) return { error: "Enter the shift times like 21:00." };
+  if (!flexible && shiftStart && shiftStart === shiftEnd) return { error: "The shift start and end can't be the same time." };
+  if (!flexible && shiftStart && workDays.length === 0) return { error: "Pick the days this VP works." };
 
   const phone = normalizePhone(String(formData.get("phone") ?? ""), timezone);
   if (!phone.ok) return { error: phone.error };
@@ -61,14 +70,17 @@ export async function saveVpAction(formData: FormData): Promise<VpSaveResult> {
     p_email: email,
     p_phone: phone.value,
     p_timezone: timezone,
-    p_work_days: workDays.length ? workDays : [1, 2, 3, 4, 5],
-    p_shift_start: shiftStart || null,
-    p_shift_end: shiftEnd || null,
+    p_work_days: flexible ? [1, 2, 3, 4, 5, 6, 7] : workDays.length ? workDays : [1, 2, 3, 4, 5],
+    p_shift_start: flexible ? null : shiftStart || null,
+    p_shift_end: flexible ? null : shiftEnd || null,
     p_status: status,
     p_client_ids: clientIds,
     p_employment_type: employmentType,
     p_hired_on: hiredOn || null,
     p_time_off_enabled: timeOffEnabled,
+    p_schedule_type: scheduleType,
+    p_weekly_hours: flexible ? weeklyHours : null,
+    p_client_hired: Object.fromEntries(clientIds.filter((c) => clientHire[c]).map((c) => [c, clientHire[c]])),
   };
 
   let vpId = id;

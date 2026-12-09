@@ -34,6 +34,7 @@ const PILL: Record<VpKind, { box: string; dot: string }> = {
   soon: { box: "bg-blue-100 text-blue-700", dot: "bg-blue-500" },
   done: { box: "bg-gray-200 text-gray-600", dot: "bg-gray-400" },
   unscheduled: { box: "bg-gray-200 text-gray-600", dot: "bg-gray-400" },
+  flexible: { box: "bg-indigo-100 text-indigo-700", dot: "bg-indigo-500" },
   leave: { box: "bg-teal-100 text-teal-800", dot: "bg-teal-500" },
 };
 
@@ -102,7 +103,7 @@ function StatusBlock({ row }: { row: VpWithStatus }) {
   }
   return (
     <div className={`${base} bg-gray-200 text-gray-600`}>
-      <span className="text-sm font-semibold">{d.kind === "unscheduled" ? "No schedule" : "Idle"}</span>
+      <span className="text-sm font-semibold">{d.kind === "unscheduled" ? "No schedule" : d.kind === "flexible" ? "Flexible" : "Idle"}</span>
     </div>
   );
 }

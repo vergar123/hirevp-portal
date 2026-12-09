@@ -47,7 +47,7 @@ function niceDate(key: string): string {
   return d ? new Date(Date.UTC(d.y, d.m - 1, d.d)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }) : key;
 }
 
-// The client is shown as a locked text box with a pen beside it. Click the box (or the pen) and it turns into a dropdown.
+// The client is shown as a locked text box with a pen beside it. Only the pen turns it into a dropdown.
 function ClientPicker({ value, options, onChange }: { value: string; options: ClientOption[]; onChange: (id: string) => void }) {
   const [editing, setEditing] = useState(false);
   const select = useRef<HTMLSelectElement>(null);
@@ -67,7 +67,7 @@ function ClientPicker({ value, options, onChange }: { value: string; options: Cl
   }
   return (
     <div className="flex items-center gap-2">
-      <input readOnly tabIndex={-1} aria-label="Client" value={options.find((c) => c.id === value)?.name ?? "No client"} onClick={() => setEditing(true)} title="Click to change the client" className={`${FIELD} cursor-pointer bg-slate-100 text-gray-700`} />
+      <input disabled aria-label="Client" value={options.find((c) => c.id === value)?.name ?? "No client"} className={`${FIELD} cursor-default disabled:text-gray-700`} />
       <button type="button" aria-label="Change client" title="Change client" onClick={() => setEditing(true)} className="cursor-pointer rounded-lg border border-slate-300 bg-white p-2.5 text-gray-600 transition hover:border-blue-600 hover:text-blue-600">
         <PencilIcon className="h-4 w-4" />
       </button>

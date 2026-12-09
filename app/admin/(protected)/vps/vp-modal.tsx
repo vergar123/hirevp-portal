@@ -19,11 +19,14 @@ export type VpModalInitial = {
   workDays: number[];
   shiftStart: string; // "HH:MM"
   shiftEnd: string;
+  scheduleType: "fixed" | "flexible";
+  weeklyHours: string; // target hours per week for a flexible VP
   status: string;
   employmentType: "full_time" | "part_time";
   hiredOn: string; // YYYY-MM-DD
   timeOffEnabled: boolean;
   clientIds: string[];
+  clientDates: Record<string, string>; // client id -> the day this VP was hired by that client (YYYY-MM-DD)
   photoUrl: string | null;
 };
 
@@ -31,6 +34,8 @@ const DAYS = [
   [1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"],
 ] as const;
 const COMMON_ZONES = ["Asia/Manila", "Asia/Kolkata", "Africa/Johannesburg", "America/Chicago", "America/New_York", "America/Los_Angeles", "Europe/London", "Australia/Sydney", "UTC"];
+
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 const FIELD = "w-full rounded-lg bg-slate-100 px-3 py-3 text-sm outline-none transition focus:bg-white focus:ring-2 focus:ring-blue-500";
 
@@ -71,11 +76,14 @@ export function VpModal({
   const [workDays, setWorkDays] = useState<number[]>(initial?.workDays ?? [1, 2, 3, 4, 5]);
   const [shiftStart, setShiftStart] = useState(initial?.shiftStart ?? "");
   const [shiftEnd, setShiftEnd] = useState(initial?.shiftEnd ?? "");
+  const [scheduleType, setScheduleType] = useState<"fixed" | "flexible">(initial?.scheduleType ?? "fixed");
+  const [weeklyHours, setWeeklyHours] = useState(initial?.weeklyHours ?? "40");
   const [status, setStatus] = useState(initial?.status ?? "active");
   const [employmentType, setEmploymentType] = useState<"full_time" | "part_time">(initial?.employmentType ?? "full_time");
   const [hiredOn, setHiredOn] = useState(initial?.hiredOn ?? "");
   const [timeOffEnabled, setTimeOffEnabled] = useState(initial?.timeOffEnabled ?? true);
   const [clientIds, setClientIds] = useState<string[]>(initial?.clientIds ?? []);
+  const [clientDates, setClientDates] = useState<Record<string, string>>(initial?.clientDates ?? {});
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(initial?.photoUrl ?? null);
   const [removePhoto, setRemovePhoto] = useState(false);
@@ -102,11 +110,13 @@ export function VpModal({
     data.set("status", status);
     data.set("shiftStart", shiftStart);
     data.set("shiftEnd", shiftEnd);
+    data.set("scheduleType", scheduleType);
+    data.set("weeklyHours", weeklyHours);
     data.set("employmentType", employmentType);
     data.set("hiredOn", hiredOn);
     data.set("timeOffEnabled", timeOffEnabled ? "1" : "0");
     workDays.forEach((d) => data.append("workDays", String(d)));
-    clientIds.forEach((c) => data.append("clientIds", c));
+    clientIds.forEach((c) => { data.append("clientIds", c); data.set(`clientHire:${c}`, clientDates[c] || hiredOn || todayKey()); });
     if (photo) data.set("photo", photo);
     if (removePhoto) data.set("removePhoto", "1");
     startTransition(async () => {
@@ -187,21 +197,46 @@ export function VpModal({
 
         <div className="rounded-xl border p-4">
           <div className="mb-3 text-sm font-medium text-gray-700">Schedule</div>
-          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Work days">
-            {DAYS.map(([n, label]) => (
-              <button key={n} type="button" aria-pressed={workDays.includes(n)} onClick={() => setWorkDays(toggle(workDays, n))} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${workDays.includes(n) ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
+          <div className="mb-3 flex gap-2" role="group" aria-label="Schedule type">
+            {([["fixed", "Fixed shift"], ["flexible", "Flexible"]] as const).map(([v, label]) => (
+              <button key={v} type="button" aria-pressed={scheduleType === v} onClick={() => setScheduleType(v)} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${scheduleType === v ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <Labeled label="Shift starts"><input aria-label="Shift starts" type="time" value={shiftStart} onChange={(e) => setShiftStart(e.target.value)} className={FIELD} /></Labeled>
-            <Labeled label="Shift ends"><input aria-label="Shift ends" type="time" value={shiftEnd} onChange={(e) => setShiftEnd(e.target.value)} className={FIELD} /></Labeled>
-          </div>
-          <p className="mt-2 text-xs text-gray-500">Days are the days a shift <b>starts</b>. If the end is earlier than the start, the shift crosses midnight (for example 21:00 to 05:00). Leave both empty if there is no fixed shift.</p>
+          {scheduleType === "flexible" ? (
+            <>
+              <Labeled label="Target hours per week"><input aria-label="Target hours per week" type="number" min={1} max={80} step="0.5" value={weeklyHours} onChange={(e) => setWeeklyHours(e.target.value)} className={FIELD} /></Labeled>
+              <p className="mt-2 text-xs text-gray-500">No fixed shift: this VP can clock in any day and any hour. They are never marked late or absent. The dashboard tracks hours worked this week against the target.</p>
+            </>
+          ) : (
+            <>
+              <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Work days">
+                {DAYS.map(([n, label]) => (
+                  <button key={n} type="button" aria-pressed={workDays.includes(n)} onClick={() => setWorkDays(toggle(workDays, n))} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition ${workDays.includes(n) ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-600 hover:border-blue-300"}`}>{label}</button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <Labeled label="Shift starts"><input aria-label="Shift starts" type="time" value={shiftStart} onChange={(e) => setShiftStart(e.target.value)} className={FIELD} /></Labeled>
+                <Labeled label="Shift ends"><input aria-label="Shift ends" type="time" value={shiftEnd} onChange={(e) => setShiftEnd(e.target.value)} className={FIELD} /></Labeled>
+              </div>
+              <p className="mt-2 text-xs text-gray-500">Days are the days a shift <b>starts</b>. If the end is earlier than the start, the shift crosses midnight (for example 21:00 to 05:00). Leave both empty if there is no fixed shift.</p>
+            </>
+          )}
         </div>
 
         <div className="rounded-xl border p-4">
           <div className="mb-3 text-sm font-medium text-gray-700">Clients</div>
           <SearchPicker noun="clients" options={clients.map((c) => ({ id: c.id, label: c.name }))} selected={clientIds} onChange={setClientIds} />
+          {clientIds.length > 0 && (
+            <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
+              <div className="text-xs text-gray-500">Date of hire per client. A VP can be hired by each client on a different day.</div>
+              {clientIds.map((cid) => (
+                <label key={cid} className="flex items-center justify-between gap-3 text-sm">
+                  <span className="min-w-0 truncate text-gray-700">{clients.find((c) => c.id === cid)?.name ?? "Client"}</span>
+                  <input aria-label={`Date of hire for ${clients.find((c) => c.id === cid)?.name ?? "client"}`} type="date" required value={clientDates[cid] || hiredOn || todayKey()} onChange={(e) => setClientDates((d) => ({ ...d, [cid]: e.target.value }))} className="w-44 shrink-0 rounded-lg bg-slate-100 px-3 py-2 text-sm outline-none transition focus:bg-white focus:ring-2 focus:ring-blue-500" />
+                </label>
+              ))}
+            </div>
+          )}
         </div>
 
         {editing && (

@@ -108,7 +108,7 @@ function StatusBanner({ d, clientLabel }: { d: VpStatus; clientLabel: string | n
   }
   return (
     <div className={`${base} bg-gray-200 !text-gray-600`}>
-      <span className="text-lg font-semibold">{d.kind === "unscheduled" ? "No schedule set" : "Idle"}</span>
+      <span className="text-lg font-semibold">{d.kind === "unscheduled" ? "No schedule set" : d.kind === "flexible" ? "Flexible schedule" : "Idle"}</span>
       <span className="text-sm">
         {d.kind === "done" ? "Shift completed" : d.kind === "soon" && d.shift ? `Shift starts (${d.shift})` : ""}
       </span>
@@ -304,7 +304,7 @@ export default async function VpProfilePage({
               </div>
               <div>
                 <div className="text-2xl font-semibold tabular-nums">{formatMinutesHHMM(thisWeekMinutes)}</div>
-                <div className="text-sm text-gray-500">This week</div>
+                <div className="text-sm text-gray-500">{vp.schedule.flexible && vp.weeklyHours ? `This week / ${vp.weeklyHours} hrs target` : "This week"}</div>
               </div>
             </div>
 
@@ -320,7 +320,7 @@ export default async function VpProfilePage({
                     </span>
                     <div className="min-w-0">
                       <div className="truncate font-semibold">{c.company_name}</div>
-                      <div className="text-xs text-gray-500">Hired on {usDate(vp.hiredOn)}</div>
+                      <div className="text-xs text-gray-500">Hired on {usDate(c.hired_on ?? vp.hiredOn)}</div>
                     </div>
                   </div>
                 ))
@@ -556,11 +556,14 @@ export default async function VpProfilePage({
             workDays: vp.schedule.workDays,
             shiftStart: (vp.schedule.shiftStart ?? "").slice(0, 5),
             shiftEnd: (vp.schedule.shiftEnd ?? "").slice(0, 5),
+            scheduleType: vp.schedule.flexible ? "flexible" : "fixed",
+            weeklyHours: vp.weeklyHours != null ? String(vp.weeklyHours) : "40",
             status: vp.status,
             employmentType: vp.employmentType,
             hiredOn: vp.hiredOn,
             timeOffEnabled: vp.timeOffEnabled,
             clientIds: vp.clients.map((c) => c.id),
+            clientDates: Object.fromEntries(vp.clients.map((c) => [c.id, c.hired_on ?? vp.hiredOn])),
             photoUrl: vp.photoPath ? `/admin/files/${vp.photoPath}` : null,
           }}
         />
