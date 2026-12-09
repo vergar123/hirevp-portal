@@ -89,7 +89,7 @@ export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boo
               <td className="px-3 py-4">{r.days}</td>
               <td className="px-3 py-4">
                 <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${STATUS[r.status] ?? ""}`}>{r.status}</span>
-                {r.status === "pending" && <div className="mt-3 w-56"><DecideForm requestId={r.id} payByClient={Boolean(r.pay_by_client)} /></div>}
+                {r.status === "pending" && <div className="mt-3 w-56 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"><DecideForm requestId={r.id} payByClient={Boolean(r.pay_by_client)} /></div>}
                 {r.delete_requested_at && (
                   <div className="mt-3 w-56 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
                     <div className="font-semibold">VP asked to delete this leave</div>
