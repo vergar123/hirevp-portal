@@ -40,6 +40,17 @@ const STATUS: Record<string, string> = {
   cancelled: "bg-gray-200 text-gray-600",
 };
 
+// Hidden until the row is hovered (or focused, or on a touch screen): it takes no space while hidden and opens smoothly
+function HoverReveal({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-300 ease-out group-hover:grid-rows-[1fr] group-hover:opacity-100 group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 motion-reduce:transition-none [@media(hover:none)]:grid-rows-[1fr] [@media(hover:none)]:opacity-100 ${className}`}>
+      <div className="-mx-1 min-h-0 overflow-hidden px-1">
+        <div className="pb-1 pt-3">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boolean }) {
   if (rows.length === 0) return <p className="px-5 py-6 text-sm text-gray-500">No requests.</p>;
   return (
@@ -89,7 +100,7 @@ export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boo
               <td className="px-3 py-4">{r.days}</td>
               <td className="px-3 py-4">
                 <span className={`inline-block rounded-full px-3 py-1 text-xs font-semibold capitalize ${STATUS[r.status] ?? ""}`}>{r.status}</span>
-                {r.status === "pending" && <div className="mt-3 w-56 opacity-0 transition focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"><DecideForm requestId={r.id} payByClient={Boolean(r.pay_by_client)} /></div>}
+                {r.status === "pending" && <HoverReveal className="w-56"><DecideForm requestId={r.id} payByClient={Boolean(r.pay_by_client)} /></HoverReveal>}
                 {r.delete_requested_at && (
                   <div className="mt-3 w-56 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
                     <div className="font-semibold">VP asked to delete this leave</div>
@@ -100,9 +111,9 @@ export function LeaveTable({ rows, showVp }: { rows: LeaveRowView[]; showVp: boo
                     </div>
                   </div>
                 )}
-                <div className="mt-3">
-                  <LeaveDialog op="delete" requestId={r.id} vpId={r.vpId} buttonLabel={<TrashIcon className="h-4 w-4" />} buttonTitle="Delete this leave" buttonClassName="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 opacity-0 transition hover:bg-red-50 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100" title="Delete this leave?" message={<>This removes <b>{r.type_name}</b> ({r.start_date === r.end_date ? fmt(r.start_date) : `${fmt(r.start_date)} - ${fmt(r.end_date)}`}) for the VP and the client, and gives back any credits it used. A record is kept for the admins.</>} confirmLabel="Delete leave" danger />
-                </div>
+                <HoverReveal>
+                  <LeaveDialog op="delete" requestId={r.id} vpId={r.vpId} buttonLabel={<TrashIcon className="h-4 w-4" />} buttonTitle="Delete this leave" buttonClassName="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition hover:bg-red-50" title="Delete this leave?" message={<>This removes <b>{r.type_name}</b> ({r.start_date === r.end_date ? fmt(r.start_date) : `${fmt(r.start_date)} - ${fmt(r.end_date)}`}) for the VP and the client, and gives back any credits it used. A record is kept for the admins.</>} confirmLabel="Delete leave" danger />
+                </HoverReveal>
               </td>
               <td className="px-3 py-4 text-gray-600">{fmt(r.created_at)}</td>
             </tr>
