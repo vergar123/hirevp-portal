@@ -16,8 +16,8 @@ import { VpModal } from "./vp-modal";
    Look and feel
    ========================================================================== */
 
-const PAGE_SIZE = 10;
-type SortKey = "vp" | "status" | "hours";
+const PAGE_SIZE = 100000; // one long list: scroll instead of paging
+type SortKey = "vp" | "client" | "status" | "type" | "hours";
 
 const BREAK_PILL = { box: "bg-amber-100 text-amber-900", dot: "bg-amber-500" };
 const ALERT_CHIP: Record<AdminAlert["kind"], string> = {
@@ -135,7 +135,7 @@ export default async function VpsPage({
 
   const q = first(sp.q).trim().slice(0, 100);
   const sortParam = first(sp.sort);
-  const sortKey: SortKey = sortParam === "status" || sortParam === "hours" ? sortParam : "vp";
+  const sortKey: SortKey = sortParam === "client" || sortParam === "status" || sortParam === "type" || sortParam === "hours" ? sortParam : "vp";
   const ascending = first(sp.dir) !== "desc";
   const dir = ascending ? "asc" : "desc";
   const attention = first(sp.attention) === "1";
@@ -171,6 +171,13 @@ export default async function VpsPage({
   const sorted = [...filtered].sort((a, b) => {
     const byName = a.full_name.localeCompare(b.full_name);
     if (sortKey === "status") return sign * (RANK[a.live.kind] - RANK[b.live.kind]) || byName;
+    if (sortKey === "client") {
+      const ca = a.clients.map((c) => c.company_name).sort((x, y) => x.localeCompare(y))[0];
+      const cb = b.clients.map((c) => c.company_name).sort((x, y) => x.localeCompare(y))[0];
+      if (!ca !== !cb) return ca ? -1 : 1; // VPs without a client always go last
+      return sign * (ca ?? "").localeCompare(cb ?? "") || byName;
+    }
+    if (sortKey === "type") return sign * ((a.employmentType === "part_time" ? 1 : 0) - (b.employmentType === "part_time" ? 1 : 0)) || byName;
     if (sortKey === "hours") return sign * (a.live.hoursToday - b.live.hoursToday) || byName;
     return sign * byName;
   });
@@ -330,6 +337,20 @@ export default async function VpsPage({
           </Link>
           <SearchBox placeholder="Search VP or client" ariaLabel="Search virtual professionals" />
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label="Sort the list">
+        <span className="text-gray-500">Sort by</span>
+        {([["vp", "Name"], ["client", "Client"], ["status", "Working status"], ["type", "Full-time / Part-time"]] as const).map(([key, label]) => (
+          <QLink
+            key={key}
+            href={sortHref(key)}
+            aria-pressed={sortKey === key}
+            className={`rounded-full border px-3 py-1 transition ${sortKey === key ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-gray-700 hover:border-blue-300 hover:text-blue-700"}`}
+          >
+            {label}{arrow(key)}
+          </QLink>
+        ))}
       </div>
 
       <ListBody
