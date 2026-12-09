@@ -5,7 +5,8 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { avatarUrl, chatApi, ChatClientError, messageImageUrl, type ChatViewer } from "@/lib/chat/client";
 import { CHAT_MAX_CHARS, LIKE, ONLINE_WINDOW_MS, type ChatConversation, type ChatMe, type ChatMessage, type ChatMessagesResult } from "@/lib/chat/types";
 import { MAX_IMAGE_MB } from "@/lib/upload-limits";
-import { Avatar, AnnouncementAvatar, BackIcon, CloseIcon, ImageIcon, PencilIcon, SendIcon, SmileIcon, TrashIcon, dayLabel, presenceText, sameDay, timeLabel } from "./chat-ui";
+import { Avatar, AnnouncementAvatar, BackIcon, CloseIcon, GifIcon, ImageIcon, PencilIcon, SendIcon, SmileIcon, TrashIcon, dayLabel, presenceText, sameDay, timeLabel } from "./chat-ui";
+import { GifPicker } from "./gif-picker";
 import { ReactionBadges, ReactionPicker } from "./reactions";
 
 const GROUP_GAP_MS = 5 * 60_000;
@@ -36,6 +37,7 @@ export function ChatThread({
   onChanged: () => void; // tell the widget to refresh the list (unread counts, last message)
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [gifOpen, setGifOpen] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [otherRead, setOtherRead] = useState(0);
   const [recipientReads, setRecipientReads] = useState<number[] | null>(null);
@@ -230,6 +232,22 @@ export function ChatThread({
       inputRef.current?.focus();
     }
   }
+  async function sendGif(gifId: string) {
+    if (sending) return;
+    setGifOpen(false);
+    setSending(true);
+    setError(null);
+    try {
+      const r = await chatApi<{ message: ChatMessage }>(viewer, "gif-send", { conv: convId, gif: gifId });
+      stick.current = true;
+      setMessages((prev) => (prev.some((m) => m.id === r.message.id) ? prev : [...prev, r.message]));
+      onChanged();
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setSending(false);
+    }
+  }
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
   }
@@ -409,7 +427,8 @@ export function ChatThread({
         )}
       </div>
 
-      <footer className="border-t border-slate-200 p-2.5">
+      <footer className="relative border-t border-slate-200 p-2.5">
+        {gifOpen && !readOnly && <GifPicker viewer={viewer} onPick={(id) => void sendGif(id)} onClose={() => setGifOpen(false)} />}
         {error && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-700">{error}</p>}
         {readOnly ? (
           <p className="rounded-xl bg-slate-100 px-3 py-2.5 text-center text-xs text-gray-500">Only VP Care can post here. You can react to an announcement with the smiley next to it.</p>
@@ -428,6 +447,9 @@ export function ChatThread({
             <span className="sr-only">Add a picture</span>
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => { pick(e.target.files?.[0] ?? null); e.target.value = ""; }} />
           </label>
+          <button type="button" onClick={() => setGifOpen((o) => !o)} aria-label="Choose a GIF" aria-expanded={gifOpen} title="Send a GIF" className={`cursor-pointer rounded-full p-2 transition ${gifOpen ? "bg-blue-600 text-white" : "text-blue-600 hover:bg-blue-600 hover:text-white"}`}>
+            <GifIcon className="h-5 w-5" />
+          </button>
           <textarea
             ref={inputRef} value={draft} rows={1} maxLength={CHAT_MAX_CHARS} placeholder={isAnn ? "Write an announcement for all active VPs..." : "Type a message..."} aria-label="Message"
             onChange={(e) => { onDraft(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`; }}

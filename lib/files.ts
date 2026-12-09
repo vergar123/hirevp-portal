@@ -97,9 +97,17 @@ export async function processChatImage(input: Buffer): Promise<ImageResult> {
   if (input.length === 0) return { ok: false, error: "Choose an image file." };
   if (input.length > MAX_IMAGE_BYTES) return { ok: false, error: `That image is too large (${MAX_IMAGE_MB} MB at most).` };
   try {
-    const image = sharp(input, { limitInputPixels: 40_000_000, failOn: "error" });
+    // animated: true keeps every frame of a GIF / animated WebP (without it only the first frame is read and the picture does not move)
+    const image = sharp(input, { limitInputPixels: 40_000_000, failOn: "error", animated: true });
     const meta = await image.metadata();
     if (!meta.format || !["jpeg", "png", "webp", "gif"].includes(meta.format)) return { ok: false, error: "Use a JPG, PNG, GIF or WebP image." };
+    if ((meta.pages ?? 1) > 1) {
+      if ((meta.pages ?? 1) > 300) return { ok: false, error: "That animation is too long. Choose a shorter one." };
+      // an animation: smaller (width 600 px at most) so it stays light to send and to play; saved as an animated WebP
+      const bytes = await image.resize({ width: 600, withoutEnlargement: true }).webp({ quality: 75 }).toBuffer();
+      if (bytes.length > MAX_IMAGE_BYTES) return { ok: false, error: `That animation is too large (${MAX_IMAGE_MB} MB at most).` };
+      return { ok: true, bytes };
+    }
     const bytes = await image.rotate().resize(1600, 1600, { fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
     return { ok: true, bytes };
   } catch {

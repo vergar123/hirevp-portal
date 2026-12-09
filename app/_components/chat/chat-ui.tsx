@@ -85,6 +85,7 @@ export const CloseIcon = ({ className }: { className?: string }) => <Icon classN
 export const BackIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="m15 18-6-6 6-6" />} />;
 export const SendIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="m22 2-7 20-4-9-9-4zM22 2 11 13" />} />;
 export const ImageIcon = ({ className }: { className?: string }) => <Icon className={className} d={<><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></>} />;
+export const GifIcon = ({ className }: { className?: string }) => <Icon className={className} d={<><rect x="2" y="5" width="20" height="14" rx="3" /><path d="M10 10.5a2 2 0 1 0 0 3v-1.2H8.8M13.5 9.5v5M16 14.5v-5h2.5M16 12h2" /></>} />;
 export const PlusIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="M12 5v14M5 12h14" />} />;
 export const PencilIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />} />;
 export const TrashIcon = ({ className }: { className?: string }) => <Icon className={className} d={<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />} />;

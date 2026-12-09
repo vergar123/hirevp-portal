@@ -1,5 +1,6 @@
 import { after } from "next/server";
 import { getStore, newChatImageKey, processChatImage } from "@/lib/files";
+import { fetchGif, searchGifs } from "@/lib/chat/gifs";
 import { isUuid } from "@/lib/validation";
 import { ALL_REACTIONS, CHAT_MAX_CHARS, type ChatContact, type ChatInit, type ChatMessagesResult } from "@/lib/chat/types";
 import { announceTopic, ChatApiError, chatRpc, inboxTopic, parseActor, publishPing, type ChatConvRef } from "@/lib/chat/server";
@@ -61,6 +62,26 @@ export async function POST(req: Request) {
           return json(r);
         } catch (e) {
           if (imageKey) await getStore().remove(imageKey).catch(() => {}); // the message was refused: do not keep the picture
+          throw e;
+        }
+      }
+      case "gif-search": {
+        await chatRpc(actor, "chat_conversations", {}); // only someone who can use the chat may search (the database checks who is asking)
+        return json({ gifs: await searchGifs(String(body.q ?? "")) });
+      }
+      case "gif-send": {
+        await chatRpc(actor, "chat_conversations", {});
+        const c = needConv();
+        const processed = await processChatImage(await fetchGif(String(body.gif ?? "")));
+        if (!processed.ok) throw new ChatApiError(processed.error, 422);
+        const imageKey = newChatImageKey(c);
+        await getStore().put(imageKey, processed.bytes, "image/webp");
+        try {
+          const r = await chatRpc<{ message: unknown; conversation: ChatConvRef }>(actor, "chat_send", { p_conv: c, p_body: "", p_image_path: imageKey });
+          ping(r.conversation, "message");
+          return json(r);
+        } catch (e) {
+          await getStore().remove(imageKey).catch(() => {});
           throw e;
         }
       }
