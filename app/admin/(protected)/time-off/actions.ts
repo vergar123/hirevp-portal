@@ -127,10 +127,10 @@ function revalidateLeave(vpId: string) {
   revalidatePath(`/admin/vps/${vpId}/credits`);
 }
 
-// The admin files time off for a VP: approved right away, with the note "FILED by ADMIN"
+// The admin files time off for a VP: it waits for approval (the note says "FILED by ADMIN"), unless the admin ticks "Approve right away"
 const FILE_LEAVE_MESSAGE_CODES = new Set(["22023", "PT403", "PT409", "23P01"]); // these carry a message written for the admin
 export async function fileLeaveForVpAction(input: {
-  vpId: string; typeId: string; start: string; end: string; half: boolean; payKind: string | null; note: string;
+  vpId: string; typeId: string; start: string; end: string; half: boolean; payKind: string | null; note: string; approveNow?: boolean;
 }): Promise<Result> {
   const admin = await adminSession();
   if (!admin) return { error: "Please sign in again." };
@@ -145,7 +145,7 @@ export async function fileLeaveForVpAction(input: {
 
   const { error } = await admin.supabase.rpc("admin_file_leave", {
     p_vp_id: input.vpId, p_type_id: input.typeId, p_start: input.start, p_end: input.end,
-    p_note: note || null, p_half: input.half, p_pay_kind: input.payKind,
+    p_note: note || null, p_half: input.half, p_pay_kind: input.payKind, p_approve_now: input.approveNow === true,
   });
   if (error) {
     console.error("fileLeaveForVpAction failed:", error.code, error.message);

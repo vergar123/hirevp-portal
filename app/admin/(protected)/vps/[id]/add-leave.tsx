@@ -12,7 +12,7 @@ const todayKey = () => {
 };
 const FIELD = "w-full rounded-lg bg-slate-100 px-3 py-2.5 text-sm outline-none focus:bg-white focus:ring-2 focus:ring-blue-500";
 
-// "Add time off": the admin files a leave for the VP. It is approved at once and its note says FILED by ADMIN.
+// "Add time off": the admin files a leave for the VP. It waits for approval (the note says FILED by ADMIN) unless "Approve right away" is ticked.
 export function AddLeave({ vpId, vpName, types }: { vpId: string; vpName: string; types: LeaveTypeOption[] }) {
   const router = useRouter();
   const ref = useRef<HTMLDialogElement>(null);
@@ -24,6 +24,7 @@ export function AddLeave({ vpId, vpName, types }: { vpId: string; vpName: string
   const [half, setHalf] = useState(false);
   const [pay, setPay] = useState<"paid" | "unpaid" | "">("");
   const [note, setNote] = useState("");
+  const [approveNow, setApproveNow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start_] = useTransition();
 
@@ -32,7 +33,7 @@ export function AddLeave({ vpId, vpName, types }: { vpId: string; vpName: string
 
   function open() {
     const t = todayKey();
-    setTypeId(""); setStart(t); setEnd(t); setEndTouched(false); setHalf(false); setPay(""); setNote(""); setError(null);
+    setTypeId(""); setStart(t); setEnd(t); setEndTouched(false); setHalf(false); setPay(""); setNote(""); setApproveNow(false); setError(null);
     ref.current?.showModal();
   }
   function onStart(v: string) {
@@ -45,7 +46,7 @@ export function AddLeave({ vpId, vpName, types }: { vpId: string; vpName: string
     if (!start || !end) return setError("Pick a start date and an end date.");
     if (choosePay && !pay) return setError("Choose Paid or Unpaid for this type.");
     start_(async () => {
-      const r = await fileLeaveForVpAction({ vpId, typeId, start, end, half: half && start === end, payKind: choosePay ? pay || null : null, note });
+      const r = await fileLeaveForVpAction({ vpId, typeId, start, end, half: half && start === end, payKind: choosePay ? pay || null : null, note, approveNow });
       if (r.error) return setError(r.error);
       ref.current?.close();
       router.refresh();
@@ -61,7 +62,7 @@ export function AddLeave({ vpId, vpName, types }: { vpId: string; vpName: string
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="space-y-4 p-6">
           <div>
             <h2 id={titleId} className="text-lg font-semibold">Add time off for {vpName}</h2>
-            <p className="text-xs text-gray-500">It is approved right away and the note says <b>FILED by ADMIN</b>.</p>
+            <p className="text-xs text-gray-500">It is filed as <b>Pending</b> so you can approve it yourself afterwards. The note says <b>FILED by ADMIN</b>.</p>
           </div>
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-700">Type of time off</span>
@@ -103,6 +104,10 @@ export function AddLeave({ vpId, vpName, types }: { vpId: string; vpName: string
           <label className="block text-sm">
             <span className="mb-1 block font-medium text-gray-700">Note (optional)</span>
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={900} placeholder="e.g. told us on Slack" aria-label="Note" className={FIELD} />
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 text-sm">
+            <input type="checkbox" checked={approveNow} onChange={(e) => setApproveNow(e.target.checked)} className="mt-0.5 h-4 w-4 cursor-pointer accent-blue-600" />
+            <span><span className="font-medium">Approve right away</span><span className="block text-xs text-gray-500">Skip the manual approval (for example, time off that already happened).</span></span>
           </label>
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
           <div className="flex justify-end gap-2">
