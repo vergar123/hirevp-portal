@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { avatarUrl, chatApi, ChatClientError, type ChatViewer } from "@/lib/chat/client";
 import { ONLINE_WINDOW_MS, type ChatActorKind, type ChatContact, type ChatConversation, type ChatInit, type ChatOther } from "@/lib/chat/types";
-import { Avatar, AnnouncementAvatar, ChatIcon, CloseIcon, PlusIcon, listTime } from "./chat-ui";
+import { Avatar, AnnouncementAvatar, chatName, ChatIcon, CloseIcon, PlusIcon, listTime } from "./chat-ui";
 import { ChatThread } from "./chat-thread";
 
 type Tab = "all" | "inbox" | "announcement";
@@ -13,7 +13,7 @@ type View = { name: "list" } | { name: "new" } | { name: "thread"; conv: Pick<Ch
 const POLL_LIVE_MS = 25_000; // realtime is connected: a slow safety net (it is also the "I am online" check-in)
 const POLL_OFFLINE_MS = 5_000; // realtime is not connected: poll quickly instead
 
-const kindLabel = (k: ChatActorKind | "announcement") => (k === "admin" ? "VP Care" : k === "vp" ? "VP" : k === "client" ? "Client" : "Announcement");
+const kindLabel = (k: ChatActorKind | "announcement") => (k === "admin" ? "Admin" : k === "vp" ? "VP" : k === "client" ? "Client" : "Announcement");
 
 // The messenger-style chat: a round button in the corner that opens a small window.
 export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; token?: string | null; helpText?: string }) {
@@ -128,7 +128,7 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
   // the announcement thread is pinned at the top of "All"
   const convs = allConvs
     .filter((c) => activeTab === "all" || (activeTab === "announcement") === (c.kind === "announcement"))
-    .filter((c) => !q || c.other.name.toLowerCase().includes(q))
+    .filter((c) => !q || chatName(c.other).toLowerCase().includes(q))
     .sort((a, b) => Number(b.kind === "announcement") - Number(a.kind === "announcement"));
   const people = (contacts ?? []).filter((c) => (viewer.as !== "admin" || c.kind === who) && (!q || c.name.toLowerCase().includes(q)));
   const panel = "fixed inset-0 z-50 flex flex-col bg-white sm:inset-auto sm:bottom-24 sm:right-5 sm:h-[34rem] sm:max-h-[calc(100vh-7rem)] sm:w-[22rem] sm:rounded-2xl sm:shadow-2xl sm:ring-1 sm:ring-slate-200";
@@ -189,7 +189,7 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
                         {c.kind === "announcement" ? <AnnouncementAvatar size={44} /> : <Avatar name={c.other.name} src={avatarUrl(viewer, c.other.kind, c.other.id, c.other.photo_path)} brand={c.other.kind === "admin"} size={44} online={isOnline(c.other)} />}
                         <span className="min-w-0 flex-1">
                           <span className="flex items-baseline gap-2">
-                            <span className={`truncate text-sm ${c.unread ? "font-semibold" : "font-medium"}`}>{c.other.name}</span>
+                            <span className={`truncate text-sm ${c.unread ? "font-semibold" : "font-medium"}`}>{chatName(c.other)}</span>
                             {c.last && <span className="ml-auto shrink-0 text-[11px] text-gray-400">{listTime(c.last.created_at)}</span>}
                           </span>
                           <span className="flex items-center gap-2">

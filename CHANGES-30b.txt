@@ -1,0 +1,3 @@
+CHANGE 30b (walay migration)
+1. Gi-tangtang ang duplicate legend sa admin VP page ug client page (naa na man ang original sa ilawom sa week strip). Nagpabilin ang legend sa VP hours page (Change 30).
+2. Chat (VP + client): "Announcement" -> "HireVP - Announcement" nga naay HireVP icon; "VP Care" -> "HireVP - Admin". Display ra, dili gi-usab ang database.

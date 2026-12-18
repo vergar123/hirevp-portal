@@ -93,10 +93,19 @@ export const SmileIcon = ({ className }: { className?: string }) => <Icon classN
 export const MegaphoneIcon = ({ className }: { className?: string }) => <Icon className={className} d={<><path d="m3 11 18-5v12L3 14z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></>} />;
 
 // The round picture of the shared Announcement thread
+// The HireVP icon (white bird on the brand black), same look as the HireVP chat photo
 export function AnnouncementAvatar({ size = 36 }: { size?: number }) {
   return (
-    <span aria-hidden style={{ width: size, height: size }} className="inline-flex shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
-      <MegaphoneIcon className={size >= 40 ? "h-5 w-5" : "h-4 w-4"} />
+    <span aria-hidden style={{ width: size, height: size }} className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#141414]">
+      {/* eslint-disable-next-line @next/next/no-img-element -- tiny static icon */}
+      <img src="/hirevp-icon-white.png" alt="" style={{ width: Math.round(size * 0.6), height: Math.round(size * 0.6) }} className="object-contain" />
     </span>
   );
+}
+
+// What the person sees as the name of a conversation partner. The database still calls them "VP Care" / "Announcement"; only the display changes.
+export function chatName(other: { kind: string; name: string }): string {
+  if (other.kind === "announcement") return "HireVP - Announcement";
+  if (other.kind === "admin") return "HireVP - Admin";
+  return other.name;
 }

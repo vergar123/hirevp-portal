@@ -5,7 +5,7 @@ import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { avatarUrl, chatApi, ChatClientError, messageImageUrl, type ChatViewer } from "@/lib/chat/client";
 import { CHAT_MAX_CHARS, LIKE, ONLINE_WINDOW_MS, type ChatConversation, type ChatMe, type ChatMessage, type ChatMessagesResult } from "@/lib/chat/types";
 import { MAX_IMAGE_MB } from "@/lib/upload-limits";
-import { Avatar, AnnouncementAvatar, BackIcon, CloseIcon, GifIcon, ImageIcon, PencilIcon, SendIcon, SmileIcon, TrashIcon, dayLabel, presenceText, sameDay, timeLabel } from "./chat-ui";
+import { Avatar, AnnouncementAvatar, chatName, BackIcon, CloseIcon, GifIcon, ImageIcon, PencilIcon, SendIcon, SmileIcon, TrashIcon, dayLabel, presenceText, sameDay, timeLabel } from "./chat-ui";
 import { GifPicker } from "./gif-picker";
 import { ReactionBadges, ReactionPicker } from "./reactions";
 
@@ -302,7 +302,7 @@ export function ChatThread({
   const isAnn = conv.kind === "announcement";
   const readOnly = isAnn && me.kind !== "admin"; // VPs only read announcements (and react)
   const otherOnline = !!conv.other.last_seen && nowMs - new Date(conv.other.last_seen).getTime() < ONLINE_WINDOW_MS;
-  const subtitle = isAnn ? (readOnly ? "From VP Care" : "Active Virtual Professional(s)") : presenceText(otherOnline, conv.other.last_seen, nowMs);
+  const subtitle = isAnn ? (readOnly ? "From HireVP" : "Active Virtual Professional(s)") : presenceText(otherOnline, conv.other.last_seen, nowMs);
   const lastMineSeq = messages.reduce((n, m) => (isMine(m) && !m.deleted && m.seq > n ? m.seq : n), 0);
   const canManage = (m: ChatMessage) => isMine(m) || (isAnn && me.kind === "admin"); // any admin can fix an announcement
   const newestSeq = messages.reduce((n, m) => (!m.deleted && m.seq > n ? m.seq : n), 0);
@@ -315,14 +315,14 @@ export function ChatThread({
         <button type="button" onClick={onBack} aria-label="Back to messages" className="cursor-pointer rounded-full p-1.5 text-blue-600 transition hover:bg-blue-600 hover:text-white"><BackIcon className="h-5 w-5" /></button>
         {isAnn ? <AnnouncementAvatar size={36} /> : <Avatar name={conv.other.name} src={avatarUrl(viewer, conv.other.kind, conv.other.id, conv.other.photo_path)} brand={conv.other.kind === "admin"} size={36} online={otherOnline} />}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{conv.other.name}</div>
+          <div className="truncate text-sm font-semibold">{chatName(conv.other)}</div>
           <div className={`truncate text-xs ${otherOnline && !isAnn ? "font-medium text-green-600" : "text-gray-500"}`}>{subtitle}</div>
         </div>
         <button type="button" onClick={onClose} aria-label="Close chat" className="cursor-pointer rounded-full p-1.5 text-gray-500 transition hover:bg-slate-100"><CloseIcon className="h-5 w-5" /></button>
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Conversation with ${conv.other.name}`} className="h-full overflow-y-auto overscroll-contain px-3 py-3">
+        <div ref={listRef} onScroll={onScroll} role="log" aria-live="polite" aria-label={`Conversation with ${chatName(conv.other)}`} className="h-full overflow-y-auto overscroll-contain px-3 py-3">
           {loading && <p className="py-8 text-center text-sm text-gray-400">Loading messages...</p>}
           {!loading && hasMore && (
             <div className="mb-3 text-center">
