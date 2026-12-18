@@ -1,24 +1,29 @@
 "use client";
 
 import Image from "next/image";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { LiveClock } from "../../vp/[token]/clock-widgets";
 import { login } from "../actions";
 
 export default function AdminLoginPage() {
   const [state, formAction, pending] = useActionState(login, { error: null });
+  const [nowMs] = useState(() => Date.now()); // the clock draws itself in the browser after load, so the server and browser text never differ
 
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="relative hidden bg-brand-gradient lg:block">
         <Image src="/hirevp-logo-white.png" alt="HireVP" width={520} height={127} priority className="absolute left-10 top-10 h-9 w-auto" />
+        <div className="flex h-full items-center justify-center p-8">
+          <LiveClock nowMs={nowMs} />
+        </div>
         <p className="absolute bottom-12 left-10 max-w-sm font-[family-name:var(--font-heading)] text-3xl font-semibold leading-snug text-white">Hire Above the Rest.</p>
       </section>
 
       <section className="flex items-center justify-center p-6">
         <form action={formAction} className="w-full max-w-sm space-y-4">
-          <Image src="/hirevp-logo.png" alt="HireVP" width={520} height={127} priority className="h-8 w-auto lg:hidden" />
-          <h1 className="text-2xl font-semibold">HireVP Admin</h1>
-          <p className="text-sm text-gray-600">Sign in to manage VPs, clients and time off.</p>
+          <Image src="/hirevp-logo.png" alt="HireVP" width={520} height={127} priority className="mx-auto mb-4 h-16 w-auto sm:h-20" />
+          <h1 className="text-center text-2xl font-semibold">HireVP Admin</h1>
+          <p className="text-center text-sm text-gray-600">Sign in to manage VPs, clients and time off.</p>
 
           <label className="block text-sm font-medium">
             Email

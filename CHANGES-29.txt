@@ -1,0 +1,2 @@
+Change 29 - admin login: live clock in the blue panel, big logo above "HireVP Admin"
+Only app/admin/login/page.tsx (uses LiveClock from app/vp/[token]/clock-widgets.tsx, already deployed). Goes on top of Change 28.
