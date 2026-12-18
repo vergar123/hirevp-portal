@@ -1,0 +1,5 @@
+CHANGE 31 (walay migration, walay heartbeat; "lite" nga Change 18)
+1. Phone/tablet: dili maka clock in/out/break. Client: modal "Use your desktop or laptop". Server: gi-check pud ang request (lib/device.ts + actions.ts). Chat, dashboard, hours: gamit gihapon.
+2. Desktop: inig clocked in (lakip ang break), kung i-close ang tab mugawas ang "Leave site?" + card: "You are currently clocked in. Please do not close this tab. In the next update, your clock will pause automatically when the tab is closed, so please practice keeping this tab open while you work." Kung clocked out na: walay warning.
+3. Wala pay auto-pause. (migration-14 + heartbeat naa gihapon sa Change 18 full, para sa next update.)
+Files: presence.tsx (gi-ilis ug lite version), clock-widgets.tsx, layout.tsx, actions.ts, lib/device.ts

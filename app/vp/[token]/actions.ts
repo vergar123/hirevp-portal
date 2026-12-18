@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { appOrigin } from "@/lib/app-url";
+import { DESKTOP_ONLY_MESSAGE, isMobileRequest } from "@/lib/device";
 import { sendEmail, listFromEnv } from "@/lib/email";
 import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_ATTACHMENTS_TOTAL_MB, checkAttachment, getStore, newAttachmentKey } from "@/lib/files";
 import { isPlausibleToken } from "@/lib/token";
@@ -27,14 +28,20 @@ async function run(token: string, work: () => Promise<unknown>): Promise<Result>
   }
 }
 
+// Clock in / out and breaks are for desktop and laptop browsers only
+async function desktopOnly(token: string, work: () => Promise<unknown>): Promise<Result> {
+  if (isMobileRequest(await headers())) return { error: DESKTOP_ONLY_MESSAGE };
+  return run(token, work);
+}
+
 export const clockInAction = async (token: string, clientId: string | null): Promise<Result> =>
-  run(token, async () => vpRpc("vp_clock_in", { p_token: token, p_client_id: clientId || null, p_ip: await clientIp() }));
+  desktopOnly(token, async () => vpRpc("vp_clock_in", { p_token: token, p_client_id: clientId || null, p_ip: await clientIp() }));
 
 export const clockOutAction = async (token: string): Promise<Result> =>
-  run(token, async () => vpRpc("vp_clock_out", { p_token: token, p_ip: await clientIp() }));
+  desktopOnly(token, async () => vpRpc("vp_clock_out", { p_token: token, p_ip: await clientIp() }));
 
-export const breakStartAction = async (token: string): Promise<Result> => run(token, () => vpRpc("vp_break_start", { p_token: token }));
-export const breakEndAction = async (token: string): Promise<Result> => run(token, () => vpRpc("vp_break_end", { p_token: token }));
+export const breakStartAction = async (token: string): Promise<Result> => desktopOnly(token, () => vpRpc("vp_break_start", { p_token: token }));
+export const breakEndAction = async (token: string): Promise<Result> => desktopOnly(token, () => vpRpc("vp_break_end", { p_token: token }));
 export const markNotificationsReadAction = async (token: string): Promise<Result> =>
   run(token, () => vpRpc("vp_mark_notifications_read", { p_token: token }));
 export const cancelLeaveAction = async (token: string, requestId: string): Promise<Result> =>

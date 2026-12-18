@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { DESKTOP_ONLY_MESSAGE, isMobileBrowser } from "@/lib/device";
 import { formatMinutesHHMM } from "@/lib/duration";
 import { BellIcon, CoffeeIcon } from "../../admin/(protected)/icons";
+import { setWorking } from "./presence";
 import { breakEndAction, breakStartAction, clockInAction, clockOutAction, markNotificationsReadAction } from "./actions";
 
 /* The live clock on the left of the clock page, in the viewer's own time zone */
@@ -81,13 +83,20 @@ export function ClockControls({
   const [error, setError] = useState<string | null>(null);
   const [clientId, setClientId] = useState<string>(clients.length === 1 ? clients[0].id : "");
 
+  const mobile = useSyncExternalStore(subscribeNever, isMobileBrowser, () => false);
+  const [desktopOnly, setDesktopOnly] = useState(false);
+
   const run = (work: () => Promise<{ error: string | null }>) => {
     setError(null);
+    if (mobile) { setDesktopOnly(true); return; } // phones and tablets cannot clock in / out or take breaks
     start(async () => {
       const r = await work();
       if (r.error) setError(r.error);
     });
   };
+
+  // while clocked in on a desktop, closing the tab asks for confirmation (see presence.tsx)
+  useEffect(() => { setWorking(clockedIn && !mobile); }, [clockedIn, mobile]);
 
   const big = "w-full cursor-pointer rounded-xl px-6 py-4 text-center text-white shadow-lg transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60";
 
@@ -113,7 +122,7 @@ export function ClockControls({
           )}
           <button
             type="button"
-            disabled={pending || (clients.length > 1 && !clientId)}
+            disabled={pending || (!mobile && clients.length > 1 && !clientId)}
             onClick={() => run(() => clockInAction(token, clientId || null))}
             className={`${big} bg-gradient-to-b from-green-500 to-green-600`}
           >
@@ -149,6 +158,15 @@ export function ClockControls({
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-center text-sm text-red-700">
           {error}
         </p>
+      )}
+      {desktopOnly && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setDesktopOnly(false)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="desktop-only-title" className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <h2 id="desktop-only-title" className="text-lg font-semibold text-gray-900">Use your desktop or laptop</h2>
+            <p className="mt-2 text-sm text-gray-600">{DESKTOP_ONLY_MESSAGE}</p>
+            <button type="button" autoFocus onClick={() => setDesktopOnly(false)} className="mt-5 w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700">Got it</button>
+          </div>
+        </div>
       )}
     </div>
   );
