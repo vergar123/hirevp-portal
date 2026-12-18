@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -40,11 +41,8 @@ export default async function ProtectedAdminLayout({
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-6 py-2">
           <Link href="/admin/vps" className="flex shrink-0 items-center gap-2.5" aria-label="HireVP Admin home">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-base font-bold text-white shadow-sm">H</span>
-            <span className="hidden leading-tight sm:block">
-              <span className="block text-sm font-bold text-gray-900">HireVP</span>
-              <span className="block text-[11px] font-medium uppercase tracking-wider text-blue-700">Admin</span>
-            </span>
+            <Image src="/hirevp-logo.png" alt="HireVP" width={520} height={127} priority className="h-7 w-auto" />
+            <span className="hidden rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700 sm:block">Admin</span>
           </Link>
           <div className="min-w-0 flex-1">
             <AdminNav alertCount={alertCount} />

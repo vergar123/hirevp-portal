@@ -196,7 +196,7 @@ export default async function VpHoursPage({
 
         {/* ---------------- left: client, hours, status ---------------- */}
         <div className="space-y-4">
-          <section className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-5 text-white shadow-md">
+          <section className="rounded-2xl bg-brand-gradient px-6 py-5 text-white shadow-md">
             <h1 className="text-2xl font-semibold">Hello, {firstName}! 👋</h1>
             <p className="mt-1 text-sm text-blue-100">{working ? "You're clocked in. Have a great shift!" : "Here are your hours and time off."}</p>
           </section>
@@ -333,7 +333,7 @@ export default async function VpHoursPage({
                       </div>
                       {r.target && (
                         <div className="mt-1.5 flex items-center gap-2 text-xs text-gray-500">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.min(100, (r.minutes / (r.target * 60)) * 100)}%` }} /></div>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.min(100, (r.minutes / (r.target * 60)) * 100)}%` }} /></div>
                           <span className="tabular-nums">{formatMinutesHHMM(r.minutes)} / {r.target} hrs</span>
                         </div>
                       )}

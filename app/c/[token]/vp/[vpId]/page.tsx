@@ -143,7 +143,7 @@ export default async function ClientVpPage({
               <Avatar name={vp.full_name} photoUrl={photoUrl} size="lg" />
               <div className="min-w-0">
                 <h1 className="text-2xl font-semibold leading-tight">{vp.full_name}</h1>
-                <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${vp.employment_type === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{vp.employment_type === "part_time" ? "Part-time" : "Full-time"}</span>
+                <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${vp.employment_type === "part_time" ? "bg-slate-200 text-gray-800" : "bg-sky-100 text-sky-800"}`}>{vp.employment_type === "part_time" ? "Part-time" : "Full-time"}</span>
               </div>
             </div>
             <div className="space-y-3 border-t border-slate-100 px-6 py-4 text-sm text-gray-700">

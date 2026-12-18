@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -39,7 +40,8 @@ export default async function ClientHomePage({ params }: { params: Promise<{ tok
 
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="flex min-h-56 items-center justify-center bg-gradient-to-br from-blue-600 to-slate-900 p-8 lg:sticky lg:top-0 lg:h-screen lg:self-start">
+      <section className="relative flex min-h-56 items-center justify-center bg-brand-gradient p-8 lg:sticky lg:top-0 lg:h-screen lg:self-start">
+        <Image src="/hirevp-logo-white.png" alt="HireVP" width={520} height={127} priority className="absolute left-6 top-6 h-8 w-auto" />
         <LiveClock nowMs={now.getTime()} />
       </section>
 
@@ -70,7 +72,7 @@ export default async function ClientHomePage({ params }: { params: Promise<{ tok
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h2 className="truncate text-base font-semibold">{s.vp.full_name}</h2>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.vp.employment_type === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{s.vp.employment_type === "part_time" ? "Part-time" : "Full-time"}</span>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.vp.employment_type === "part_time" ? "bg-slate-200 text-gray-800" : "bg-sky-100 text-sky-800"}`}>{s.vp.employment_type === "part_time" ? "Part-time" : "Full-time"}</span>
                       {s.pendingRequests > 0 && (
                         <span title="Pending time off requests" className="flex h-5 min-w-5 items-center justify-center rounded-full bg-orange-500 px-1.5 text-xs font-semibold text-white">{s.pendingRequests}</span>
                       )}

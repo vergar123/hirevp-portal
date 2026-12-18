@@ -59,7 +59,7 @@ export default async function ArchivesPage({ searchParams }: { searchParams: Pro
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{i.name}</div>
                 <div className="truncate text-xs text-gray-600">
-                  <span className={`mr-2 rounded-full px-2 py-0.5 font-semibold ${i.kind === "vp" ? "bg-sky-100 text-sky-800" : "bg-violet-100 text-violet-800"}`}>{i.kind === "vp" ? "VP" : "Client"}</span>
+                  <span className={`mr-2 rounded-full px-2 py-0.5 font-semibold ${i.kind === "vp" ? "bg-sky-100 text-sky-800" : "bg-slate-200 text-gray-800"}`}>{i.kind === "vp" ? "VP" : "Client"}</span>
                   {i.sub ? `${i.sub} · ` : ""}archived {new Date(i.archivedAt).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "Asia/Manila" })}
                 </div>
               </div>

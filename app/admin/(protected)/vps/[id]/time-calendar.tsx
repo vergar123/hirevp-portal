@@ -84,7 +84,7 @@ export function TimeCalendar({
                 <li key={e.id} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                   <div className="font-medium tabular-nums">{clockLabel(new Date(e.clockIn), tz)} - {e.clockOut ? clockLabel(new Date(e.clockOut), tz) : "working"}</div>
                   <div className="text-xs text-gray-600">{mins !== null && !e.noClockOut ? formatMinutesHHMM(mins) : e.noClockOut ? "No clock-out" : "Still working"}{e.clientId && clientNames[e.clientId] ? ` · ${clientNames[e.clientId]}` : ""}{e.breaks.length ? ` · ${e.breaks.length} break${e.breaks.length > 1 ? "s" : ""}` : ""}</div>
-                  {e.editedAt && <div className="mt-1 text-[11px] font-semibold text-purple-700">{e.addedByAdmin ? "Added" : "Edited"}{e.editedByName ? ` by ${e.editedByName}` : ""}</div>}
+                  {e.editedAt && <div className="mt-1 text-[11px] font-semibold text-blue-700">{e.addedByAdmin ? "Added" : "Edited"}{e.editedByName ? ` by ${e.editedByName}` : ""}</div>}
                 </li>
               );
             })}

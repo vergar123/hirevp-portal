@@ -1,0 +1,8 @@
+Change 28 - HireVP branding (Brand Kit 2026)
+RUN FIRST:  npm install   (adds @fontsource/poppins and @fontsource-variable/nunito-sans, self-hosted fonts)
+- globals.css: brand blue (#0391FE fills, #004AAD blue text/hover) replaces every Tailwind blue; neutral greys (#F1F1F1);
+  text #141414; Poppins headings; Avenir body (Nunito Sans fallback on non-Apple devices); .bg-brand-gradient
+- Logos: public/hirevp-logo-white.png, hirevp-icon.png, hirevp-icon-white.png (derived from the black PNG; replace with the official SVG/PNG when available)
+- Admin header + login, VP page, client page: logo, brand gradient, orange call-to-action on the login button
+- Off-brand violet/indigo/purple chips -> brand blue / neutral grey
+No database change.

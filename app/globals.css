@@ -1,10 +1,42 @@
 @import "tailwindcss";
+@import "@fontsource/poppins/500.css";
+@import "@fontsource/poppins/600.css";
+@import "@fontsource/poppins/700.css";
+@import "@fontsource-variable/nunito-sans/index.css";
 
-/* Font: Aptos everywhere. Aptos is a Microsoft font (built into current Windows/Office/Edge). It is licensed, so it is NOT
-   bundled with the site: devices that have it show Aptos, the others fall back to the next font in this list. */
+/* HireVP Brand Kit 2026.
+   Fonts: Poppins for headings (self-hosted through @fontsource, nothing is loaded from Google at run time) and Avenir for body text.
+   Avenir is licensed, so it is not bundled: Mac / iPhone / iPad have it and show the real Avenir; every other device falls back to
+   Nunito Sans (self-hosted, the closest free look-alike).
+   Colors: blue #0391FE is the main color (fills, buttons, active states), #004AAD is the darker brand blue used for blue TEXT and
+   hover (white on #0391FE is only 3.2:1, #004AAD on white is 8.6:1), neutral grey #F1F1F1, text #141414, orange #FD7301 only for calls to action. */
 @theme inline {
-  --font-sans: Aptos, "Aptos Display", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: Aptos, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; /* all text is Aptos, including code-like text */
+  --font-sans: Avenir, "Avenir Next", "Nunito Sans Variable", "Nunito Sans", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-heading: Poppins, Avenir, "Avenir Next", "Nunito Sans Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: Avenir, "Avenir Next", "Nunito Sans Variable", "Segoe UI", system-ui, sans-serif;
+
+  /* every blue in the portal (bg-blue-600, text-blue-700, ring-blue-500 ...) now comes from the brand */
+  --color-blue-50: #eaf5ff;
+  --color-blue-100: #d3eaff;
+  --color-blue-200: #a9d5ff;
+  --color-blue-300: #6fbcfe;
+  --color-blue-400: #34a4fe;
+  --color-blue-500: #0391fe;
+  --color-blue-600: #0391fe;
+  --color-blue-700: #004aad;
+  --color-blue-800: #003c8c;
+  --color-blue-900: #002d6b;
+  --color-sky-100: #d3eaff;
+  --color-sky-800: #004aad;
+
+  /* neutral greys (the brand grey is #F1F1F1; the old bluish slate tints are replaced) */
+  --color-slate-50: #f1f1f1;
+  --color-slate-100: #e8e8e8;
+  --color-slate-200: #dcdcdc;
+  --color-slate-300: #c9c9c9;
+  --color-gray-800: #1f1f1f;
+  --color-gray-900: #141414;
+  --color-orange-brand: #fd7301;
 
   /* Readability: the lightest greys are darkened so small text keeps a contrast of at least 4.5:1 on white */
   --color-gray-400: #6b7280;
@@ -14,8 +46,19 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #111827;
+  --foreground: #141414;
   color-scheme: light; /* the screens are designed on white; never switch to a half-dark mode */
+}
+
+/* headings and big labels: Poppins */
+h1, h2, h3 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.01em;
+}
+
+/* the brand gradient (#2e9cf7 > #0391fe > black), kept light so it never overwhelms the content */
+.bg-brand-gradient {
+  background-image: linear-gradient(135deg, #2e9cf7 0%, #0391fe 55%, #0a1a33 140%);
 }
 
 body {

@@ -275,7 +275,7 @@ export default async function VpProfilePage({
               <div className="min-w-0">
                 <h1 className="text-2xl font-semibold leading-tight">{vp.full_name}</h1>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${vp.employmentType === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{vp.employmentType === "part_time" ? "Part-time" : "Full-time"}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${vp.employmentType === "part_time" ? "bg-slate-200 text-gray-800" : "bg-sky-100 text-sky-800"}`}>{vp.employmentType === "part_time" ? "Part-time" : "Full-time"}</span>
                   {!vp.timeOffEnabled && <span className="rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-semibold text-gray-700">Time off turned off</span>}
                 </div>
               </div>
@@ -475,7 +475,7 @@ export default async function VpProfilePage({
                                 <div key={e.id} className="mb-1 last:mb-0">
                                   <div className="font-semibold tabular-nums text-gray-900">{fmt(e.clockIn)} - {e.clockOut ? fmt(e.clockOut) : "working"}</div>
                                   {e.breaks.length > 0 && <div className="text-amber-700">{e.breaks.length} break{e.breaks.length > 1 ? "s" : ""}</div>}
-                                  {e.editedAt && <div className="text-purple-700">{e.addedByAdmin ? "Added" : "Edited"}{e.editedByName ? ` by ${e.editedByName}` : ""}</div>}
+                                  {e.editedAt && <div className="text-blue-700">{e.addedByAdmin ? "Added" : "Edited"}{e.editedByName ? ` by ${e.editedByName}` : ""}</div>}
                                 </div>
                               ))
                             )}

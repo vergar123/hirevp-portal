@@ -28,7 +28,7 @@ export function UserMenu({ name, roleLabel, signOut }: { name: string; roleLabel
         onClick={() => setOpen(!open)}
         className="flex cursor-pointer items-center gap-2 rounded-full py-1 pl-1 pr-3 transition hover:bg-slate-100"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-sm font-semibold text-white">{initials}</span>
+        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">{initials}</span>
         <span className="hidden max-w-36 text-left leading-tight xl:block">
           <span className="block truncate text-sm font-medium text-gray-900">{name}</span>
           <span className="block text-[11px] text-gray-600">{roleLabel}</span>

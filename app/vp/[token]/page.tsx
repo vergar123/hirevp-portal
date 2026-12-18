@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/app/_components/avatar";
@@ -27,7 +28,8 @@ export default async function VpClockPage({ params }: { params: Promise<{ token:
 
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
-      <section className="flex min-h-56 items-center justify-center bg-gradient-to-b from-blue-600 to-slate-900 p-8 lg:sticky lg:top-0 lg:h-screen lg:self-start">
+      <section className="relative flex min-h-56 items-center justify-center bg-brand-gradient p-8 lg:sticky lg:top-0 lg:h-screen lg:self-start">
+        <Image src="/hirevp-logo-white.png" alt="HireVP" width={520} height={127} priority className="absolute left-6 top-6 h-8 w-auto" />
         <LiveClock nowMs={now.getTime()} />
       </section>
 

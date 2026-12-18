@@ -34,7 +34,7 @@ const PILL: Record<VpKind, { box: string; dot: string }> = {
   soon: { box: "bg-blue-100 text-blue-700", dot: "bg-blue-500" },
   done: { box: "bg-gray-200 text-gray-600", dot: "bg-gray-400" },
   unscheduled: { box: "bg-gray-200 text-gray-600", dot: "bg-gray-400" },
-  flexible: { box: "bg-indigo-100 text-indigo-700", dot: "bg-indigo-500" },
+  flexible: { box: "bg-blue-100 text-blue-700", dot: "bg-blue-600" },
   leave: { box: "bg-teal-100 text-teal-800", dot: "bg-teal-500" },
 };
 
@@ -221,7 +221,7 @@ export default async function VpsPage({
                       </div>
                       <span
                         title={row.employmentType === "part_time" ? "Part-time" : "Full-time"}
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.employmentType === "part_time" ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${row.employmentType === "part_time" ? "bg-slate-200 text-gray-800" : "bg-sky-100 text-sky-800"}`}
                       >
                         {row.employmentType === "part_time" ? "Part-time" : "Full-time"}
                       </span>
