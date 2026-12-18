@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { VpPresence } from "./presence";
+import { isPlausibleToken } from "@/lib/token";
+import { vpRpc, type VpOverview } from "@/lib/vp-api";
 import { ChatWidget } from "@/app/_components/chat/chat-widget";
 
 // The link is a secret: keep it out of search engines and out of the "Referer" header of any link clicked here
@@ -11,11 +13,20 @@ export const metadata: Metadata = {
 };
 
 export default async function VpLayout({ children, params }: { children: ReactNode; params: Promise<{ token: string }> }) {
-  const { token } = await params; // (still needed for the chat widget)
+  const { token } = await params;
+  // Is this VP clocked in right now? Then closing the tab on ANY VP page (also right after a reload, or a page opened directly) gets the warning.
+  let clockedIn = false;
+  if (isPlausibleToken(token)) {
+    try {
+      clockedIn = Boolean((await vpRpc<VpOverview>("vp_overview", { p_token: token })).open_session);
+    } catch {
+      /* a bad link or a hiccup: the pages show their own error; no warning is better than a broken layout */
+    }
+  }
   return (
     <div className="min-h-screen bg-slate-50 text-gray-900">
       {children}
-      <VpPresence />
+      <VpPresence initialWorking={clockedIn} />
       <ChatWidget as="vp" token={token} helpText={process.env.HELP_TEXT || "Need help? Message VP Care and we will sort it out."} />
     </div>
   );

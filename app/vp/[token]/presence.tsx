@@ -20,9 +20,12 @@ const subscribeNever = () => () => {};
 
 export const KEEP_TAB_OPEN_MESSAGE = "You are currently clocked in. Please do not close this tab. In the next update, your clock will pause automatically when the tab is closed, so please practice keeping this tab open while you work.";
 
-export function VpPresence() {
+export function VpPresence({ initialWorking = false }: { initialWorking?: boolean }) {
   const mobile = useSyncExternalStore(subscribeNever, isMobileBrowser, () => false);
   const [showMessage, setShowMessage] = useState(false);
+
+  // the server tells us at page load whether they are clocked in (the clock buttons keep it up to date afterwards)
+  useEffect(() => { if (initialWorking) setWorking(true); }, [initialWorking]);
 
   useEffect(() => {
     if (mobile) return;
