@@ -1,0 +1,5 @@
+CHANGE 30 (walay migration, walay bag-ong package)
+1. admin-nav.tsx: gi-on na ang "Time off" sa admin menu (ready: true).
+2. Notifications: "Mark all as read (N)" button (notifications/page.tsx, dismiss-all-button.tsx, actions.ts -> dismissAllAlertsAction). Gigamit ang existing admin_dismiss_alert, so walay SQL.
+3. Time log legend (app/_components/time-log-legend.tsx) gibutang ubos sa "Time log" header sa: admin VP page, client VP page, VP hours page (VP page: mubo nga version).
+4. Admin VP list (vps/page.tsx): ang title + Needs attention + Add new VP + Search bar naka-sticky sa desktop (lg+), dili na mawala inig scroll. Mobile: normal gihapon.

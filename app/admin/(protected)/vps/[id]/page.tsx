@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TimeLogLegend } from "@/app/_components/time-log-legend";
 import { notFound } from "next/navigation";
 import { ADMIN_TIMEZONE, ADMIN_TIMEZONE_LABEL } from "@/lib/attendance-rules";
 import { DismissButton } from "../../notifications/dismiss-button";
@@ -433,6 +434,7 @@ export default async function VpProfilePage({
                 </div>
               </div>
 
+              <TimeLogLegend />
               <div className="grid grid-cols-7 bg-slate-50 text-center text-sm">
                 {log.map((day) => (
                   <div key={day.key} className="py-3">

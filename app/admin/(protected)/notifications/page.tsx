@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { loadAlerts, type AdminAlert } from "@/lib/data";
 import { LoadError } from "../load-error";
+import { DismissAllButton } from "./dismiss-all-button";
 import { DismissButton } from "./dismiss-button";
 
 const KIND: Record<AdminAlert["kind"], { label: string; tone: string; action: string; href: (a: AdminAlert) => string }> = {
@@ -18,9 +19,12 @@ export default async function NotificationsPage() {
   }
   return (
     <div className="space-y-4">
-      <div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
         <h1 className="text-2xl font-semibold tracking-tight">Notifications</h1>
         <p className="text-sm text-gray-600">These clear themselves once you handle them (a delete request when you answer it, a reset when you reset, credits when you add them). Press X to dismiss one: it turns light gray and stops counting.</p>
+        </div>
+        {alerts.some((a) => !a.dismissed) && <DismissAllButton count={alerts.filter((a) => !a.dismissed).length} />}
       </div>
       {alerts.length === 0 ? (
         <p className="rounded-xl bg-slate-50 px-4 py-6 text-sm text-gray-600">Nothing needs your attention.</p>

@@ -8,11 +8,10 @@ import { ArchiveIcon, BellIcon, BriefcaseIcon, BuildingIcon, CalendarIcon, Downl
 type Icon = ComponentType<{ className?: string }>;
 
 // `ready: false` tabs are shown greyed out and cannot be clicked. Flip to true to switch a tab back on.
-// "Time off" is switched off on purpose for now (the page itself still exists at /admin/time-off).
 const NAV: { href: string; label: string; Icon: Icon; ready: boolean }[] = [
   { href: "/admin/vps", label: "Virtual Professionals", Icon: BriefcaseIcon, ready: true },
   { href: "/admin/clients", label: "Clients", Icon: BuildingIcon, ready: true },
-  { href: "/admin/time-off", label: "Time off", Icon: CalendarIcon, ready: false },
+  { href: "/admin/time-off", label: "Time off", Icon: CalendarIcon, ready: true },
   { href: "/admin/export", label: "Export", Icon: DownloadIcon, ready: true },
   { href: "/admin/admins", label: "Admins", Icon: ShieldIcon, ready: true },
   { href: "/admin/archives", label: "Archives", Icon: ArchiveIcon, ready: true },

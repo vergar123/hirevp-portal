@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { TimeLogLegend } from "@/app/_components/time-log-legend";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/app/_components/avatar";
@@ -263,6 +264,7 @@ export default async function VpHoursPage({
                 <Link href={`${base}?week=${addDaysKey(viewStart, 7)}`} aria-label="Next week" className="rounded-lg p-1.5 text-gray-600 transition hover:bg-blue-50"><ChevronRightIcon className="h-4 w-4" /></Link>
               </div>
             </div>
+            <TimeLogLegend full={false} />
             <div className="grid grid-cols-7 bg-slate-50 text-center text-sm">
               {log.map((d) => (
                 <div key={d.key} className="py-3">

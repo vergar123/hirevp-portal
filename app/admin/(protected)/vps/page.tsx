@@ -295,7 +295,8 @@ export default async function VpsPage({
   return (
     <InstantSearch initialQ={q} initialPage={initialPage}>
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Desktop: this bar stays pinned under the admin header while the list scrolls (top-[60px] = the admin header's height; z-20 stays below the header's z-30). */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white py-3 lg:sticky lg:top-[60px] lg:z-20 lg:-mx-6 lg:-mt-6 lg:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Virtual professionals</h1>
           <span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
