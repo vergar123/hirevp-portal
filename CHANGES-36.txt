@@ -5,9 +5,17 @@ Requires: Change 35 deployed. No migration.
   app/_components/sound.ts             SOUND_ALARM now points to alarm-watch.mp3 (a new file name, so browsers do not use the old cached sound)
   app/vp/[token]/vp-alarms.tsx         the sound LOOPS without a pause; the popup button is now "Confirm"
 
+FIX (background tab): the alarm sound is now started and stopped from a worker timer, not from React rendering, so it rings on time
+even when the VP is on another tab (browsers slow down the rendering and timers of tabs nobody is looking at). The tab title blinks from the same timer.
+If it still does not ring in a background tab, see "Browser settings" below.
+
 Behaviour: break over (1 hour) and shift over (clock-out time) -> popup + looping alarm until the VP presses Confirm,
 ends the break, or clocks out. After Confirm it does not ring again for that same break / shift (also after a reload).
 
 You can delete public/sounds/alarm.mp3 (the old sound, no longer used). new-message.mp3 is still used for messages / notifications.
+
+BROWSER SETTINGS (Chrome / Edge) that can still stop a background alarm
+  - Memory Saver / tab sleeping: chrome://settings/performance -> "Always keep these sites active" -> add the portal address. A sleeping tab cannot ring.
+  - Sound must be allowed for the site (padlock in the address bar -> Site settings -> Sound = Allow), and the page must have been clicked once since it was loaded.
 
 DEPLOY: unzip over the project, npm run build, git add -A, git commit, git push origin main:real-data, git push origin main
