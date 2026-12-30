@@ -1,0 +1,13 @@
+CHANGE 36 - New alarm sound (digital watch), loops non-stop until the VP confirms
+Requires: Change 35 deployed. No migration.
+
+  public/sounds/alarm-watch.mp3        the new alarm sound (chisper "digital watch alarm")
+  app/_components/sound.ts             SOUND_ALARM now points to alarm-watch.mp3 (a new file name, so browsers do not use the old cached sound)
+  app/vp/[token]/vp-alarms.tsx         the sound LOOPS without a pause; the popup button is now "Confirm"
+
+Behaviour: break over (1 hour) and shift over (clock-out time) -> popup + looping alarm until the VP presses Confirm,
+ends the break, or clocks out. After Confirm it does not ring again for that same break / shift (also after a reload).
+
+You can delete public/sounds/alarm.mp3 (the old sound, no longer used). new-message.mp3 is still used for messages / notifications.
+
+DEPLOY: unzip over the project, npm run build, git add -A, git commit, git push origin main:real-data, git push origin main

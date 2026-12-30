@@ -7,14 +7,13 @@ import type { AlarmInfo } from "@/lib/alarms";
 
 /* ==========================================================================
    Alarms for the VP (every VP page):
-   1. BREAK OVER: 1 hour after the break started, the alarm sound repeats until the VP ends the break.
-   2. SHIFT OVER: when the shift they are clocked in for ends, the alarm repeats until they clock out.
-   A popup on the current page lets them stop the alarm early ("Stop alarm"); it will not ring again for that same break / shift.
+   1. BREAK OVER: 1 hour after the break started, the alarm sound LOOPS (non-stop) until the VP confirms or ends the break.
+   2. SHIFT OVER: when the shift they are clocked in for ends, the alarm LOOPS until they confirm or clock out.
+   A popup on the current page has a "Confirm" button that stops the alarm; it will not ring again for that same break / shift.
    The times come from the server (AlarmInfo) and the layout re-renders after every clock action, so the alarm follows the clock.
    Browsers only play sound after the page has been clicked once; if the sound is refused the popup and a blinking tab title still show.
    ========================================================================== */
 
-const GAP_MS = 2500; // pause between two rings
 const STORE = "hirevp-alarms-stopped";
 
 function stopped(): string[] {
@@ -55,8 +54,8 @@ export function VpAlarms({ info }: { info: AlarmInfo }) {
   useEffect(() => {
     if (!ringing) return;
     let stop = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const audio = new Audio(SOUND_ALARM);
+    audio.loop = true; // keeps ringing until the VP confirms (or ends the break / clocks out)
     const ring = () => {
       if (stop) return;
       audio.currentTime = 0;
@@ -67,9 +66,8 @@ export function VpAlarms({ info }: { info: AlarmInfo }) {
         window.addEventListener("keydown", retry, { once: true });
       });
     };
-    audio.onended = () => { timer = setTimeout(ring, GAP_MS); };
     ring();
-    return () => { stop = true; clearTimeout(timer); audio.onended = null; audio.pause(); };
+    return () => { stop = true; audio.pause(); };
   }, [ringing]);
 
   // blinking tab title, so it is noticed from another tab even when the sound is blocked
@@ -92,7 +90,7 @@ export function VpAlarms({ info }: { info: AlarmInfo }) {
         <div className="text-3xl" aria-hidden="true">⏰</div>
         {breakKey && <p className="mt-2 text-sm leading-relaxed text-gray-700"><strong>Your break is over.</strong> Please end your break to get back to work.</p>}
         {shiftKey && <p className="mt-2 text-sm leading-relaxed text-gray-700"><strong>Your shift has ended.</strong> Please clock out.</p>}
-        <button type="button" autoFocus onClick={stopAlarm} className="mt-5 w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700">Stop alarm</button>
+        <button type="button" autoFocus onClick={stopAlarm} className="mt-5 w-full cursor-pointer rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700">Confirm</button>
       </div>
     </div>
   );

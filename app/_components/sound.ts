@@ -5,7 +5,7 @@
 const KEY = "hirevp-sound";
 export const SOUND_EVENT = "hirevp-sound-change";
 export const SOUND_NEW_MESSAGE = "/sounds/new-message.mp3";
-export const SOUND_ALARM = "/sounds/alarm.mp3";
+export const SOUND_ALARM = "/sounds/alarm-watch.mp3"; // loops without a pause until the VP confirms
 
 let message: HTMLAudioElement | null = null;
 let lastPlayed = 0;
