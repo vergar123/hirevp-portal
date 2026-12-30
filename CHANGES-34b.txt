@@ -1,0 +1,16 @@
+CHANGE 34b
+Requires: Change 34 deployed. No migration.
+
+1) FIX broken links in emails and "copy link": APP_URL saved in Vercel had a hidden TAB/space at the end,
+   so links became https://hirevp-portal.vercel.app%09/c/... (invalid).
+   lib/app-url.ts now trims APP_URL and ignores it if it is not a plain https://domain (logs a warning).
+   ALSO fix the value in Vercel: Settings > Environment Variables > APP_URL > Edit, retype
+   https://hirevp-portal.vercel.app (no space after it), Save, Redeploy.
+
+2) Leave-filed email goes to the CLIENT(S) only. VP Care is no longer emailed when a leave is filed.
+   lib/leave-notify.ts
+   (LEAVE_NOTIFY_EMAILS is still used for the admin-decision and client-decision emails. To stop those too,
+   delete LEAVE_NOTIFY_EMAILS in Vercel and Redeploy.)
+
+FILES: lib/app-url.ts, lib/leave-notify.ts
+DEPLOY: extract over project, npm run build, git add -A, git commit, git push origin main:real-data, git push origin main

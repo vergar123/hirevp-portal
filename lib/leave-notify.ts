@@ -1,10 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
-import { listFromEnv, sendEmail } from "./email";
+import { sendEmail } from "./email";
 import { decryptToken } from "./token";
 
-// "A VP filed a leave" emails. Two kinds, each sent separately:
-//  - VP Care (LEAVE_NOTIFY_EMAILS): a short note with the link to the admin Time off page.
-//  - EACH client that works with the VP: its OWN email, with that client's dashboard link, so they can approve / deny.
+// "A VP filed a leave" email: sent to EACH client that works with the VP, separately, with that client's own
+// dashboard link so they can approve / deny. VP Care is not emailed here (they use /admin/time-off and Notifications).
 // Email must never break the leave request: everything here is best effort and only logs on failure.
 
 export type LeaveNotice = {
@@ -48,14 +47,9 @@ export async function sendLeaveNotifications(n: LeaveNotice): Promise<void> {
   const summary = `${n.vpName} asked for ${dayWord} of ${n.typeName}: ${range}.`;
   const noteText = n.note ? `\n\nNote from ${n.vpName}: ${n.note}` : "";
 
-  // 1) VP Care
-  await sendEmail({
-    to: listFromEnv("LEAVE_NOTIFY_EMAILS"),
-    subject: `Time off request: ${n.vpName} (${range})`,
-    text: `${summary}${noteText}\n\nDecide here: ${n.origin}/admin/time-off`,
-  });
+  // (VP Care is intentionally NOT emailed when a leave is filed: they see it in /admin/time-off and Notifications.)
 
-  // 2) each client, with their own dashboard link
+  // Each client, with their own dashboard link
   const recipients = n.clients.filter((c) => validEmail(c.contact_email));
   const links = await clientDashboardUrls(n.origin, recipients.map((c) => c.id));
   for (const c of recipients) {
