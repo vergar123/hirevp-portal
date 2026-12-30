@@ -1,0 +1,35 @@
+CHANGE 34 - Send email through Gmail / Google Workspace (SMTP), Resend stays as fallback
+Requires: Change 33 already deployed. No database migration.
+
+FILES
+  lib/email.ts         SMTP transport (nodemailer) used when SMTP_USER + SMTP_PASS are set; otherwise Resend as before
+  package.json         + nodemailer, + @types/nodemailer (dev)
+  package-lock.json    updated by npm
+
+HOW TO DEPLOY
+  1. Extract the zip over the project folder (replace files).
+  2. npm install     (important: installs nodemailer)
+  3. npm run build
+  4. git add -A ; git commit -m "Change 34: SMTP email" ; git push origin main:real-data ; git push origin main
+
+VERCEL ENV VARS (Production + Preview; mark SMTP_PASS as Sensitive)
+  SMTP_USER            team@hirevp.us   (the mailbox that sends)
+  SMTP_PASS            Google App Password (16 characters, spaces are ignored)
+  LEAVE_NOTIFY_EMAILS  address(es) for VP Care, comma separated
+  APP_URL              https://hirevp-portal.vercel.app   (Production only)
+  Optional: EMAIL_FROM  e.g.  HireVP <team@hirevp.us>  (keep the address equal to SMTP_USER)
+  Optional: SMTP_HOST (default smtp.gmail.com), SMTP_PORT (default 465)
+  Then Redeploy.
+
+GOOGLE APP PASSWORD (do this on the sending mailbox, NOT in chat)
+  myaccount.google.com > Security > turn on 2-Step Verification > App passwords > name it "HireVP Portal" > copy the 16 characters.
+  If "App passwords" is missing: the Workspace admin must allow it (admin.google.com > Security > Authentication > 2-Step Verification), or use a personal @gmail.com test mailbox first.
+
+NOTES
+  - If both SMTP_* and RESEND_API_KEY exist, SMTP wins. Remove SMTP_USER/SMTP_PASS to go back to Resend.
+  - Gmail replaces the From address with SMTP_USER unless it is a "Send mail as" alias.
+  - Gmail limit: about 2,000 emails/day on Workspace (500/day on free Gmail). Plenty for leave emails.
+  - Failures are logged only ("Email failed (SMTP): ..."), never break the leave request. Check Vercel > Logs.
+  - TECH DEBT: no retry/queue and no delivery log yet.
+
+TESTED (local SMTP server with STARTTLS): multi-recipient, HTML + text, password with spaces, wrong password -> false and logged, no recipients -> false, nothing configured -> logs only. npm run build passes.
