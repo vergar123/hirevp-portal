@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { appOrigin } from "@/lib/app-url";
 import { DESKTOP_ONLY_MESSAGE, isMobileRequest } from "@/lib/device";
 import { sendEmail, listFromEnv } from "@/lib/email";
+import { sendLeaveNotifications } from "@/lib/leave-notify";
 import { MAX_ATTACHMENTS, MAX_ATTACHMENTS_TOTAL_BYTES, MAX_ATTACHMENTS_TOTAL_MB, checkAttachment, getStore, newAttachmentKey } from "@/lib/files";
 import { isPlausibleToken } from "@/lib/token";
 import { vpErrorMessage, vpRpc, type VpOverview } from "@/lib/vp-api";
@@ -134,15 +135,17 @@ export async function requestLeaveAction(token: string, _prev: Result, formData:
     }
   }
 
-  // Tell VP Care (and the client) there is a new request. Never blocks the VP.
+  // Tell VP Care, and each client (with their own dashboard link), that there is a new request. Never blocks the VP.
   try {
-    const origin = await appOrigin();
-    const range = start === end ? start : `${start} to ${end}`;
-    const recipients = [...listFromEnv("LEAVE_NOTIFY_EMAILS"), ...overview.clients.map((c) => c.contact_email ?? "").filter(Boolean)];
-    await sendEmail({
-      to: [...new Set(recipients)],
-      subject: `Time off request: ${overview.vp.full_name} (${range})`,
-      text: `${overview.vp.full_name} asked for ${days} day(s) of ${typeName}: ${range}.${note ? `\n\nNote from ${overview.vp.full_name}: ${note}` : ""}\n\nThe client can approve or deny it from their dashboard link. VP Care can also decide: ${origin}/admin/time-off`,
+    await sendLeaveNotifications({
+      origin: await appOrigin(),
+      vpName: overview.vp.full_name,
+      typeName,
+      days,
+      start,
+      end,
+      note,
+      clients: overview.clients,
     });
   } catch (e) {
     console.error("Notification email failed:", e);

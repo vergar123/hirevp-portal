@@ -1,0 +1,17 @@
+CHANGE 33: leave email to the client, with the client's dashboard link (walay migration, walay bag-ong package)
+NEEDS Change 32 already deployed (actions.ts includes its mobile-block code).
+
+Kung mag-file og leave ang VP:
+ 1. VP Care (LEAVE_NOTIFY_EMAILS) = mubo nga email + link sa /admin/time-off
+ 2. KADA client sa VP = iyang kaugalingong email (HTML + plain text) "Hi <contact>", detalye sa leave, note sa VP, ug "Review and decide" button padulong sa client's dashboard link (/c/<token>).
+ - Ang link gikuha sa server gikan sa naka-save nga encrypted link (parehas sa "Copy link" sa admin), gi-decrypt, ug gipadala ra sa contact_email sa maong client. Dili makita sa VP.
+ - Kung walay active nga saved link ang client, mo-send gihapon ang email nga walay link (naay log).
+ - Kung mapakyas ang email, dili mapakyas ang leave request.
+
+Env vars sa Vercel (Production + Preview), dayon Redeploy:
+  RESEND_API_KEY   = (gikan sa Resend, API key)
+  EMAIL_FROM       = HireVP <no-reply@hirevp.us>   (ang domain kinahanglan verified sa Resend: SPF/DKIM)
+  LEAVE_NOTIFY_EMAILS = team@hirevp.us   (pwede daghan, comma-separated)
+  APP_URL          = https://hirevp-portal.vercel.app   (o ang bag-ong domain)
+  SUPABASE_SERVICE_ROLE_KEY = (naa na)
+Kinahanglan naay contact_email ang client (Edit client).
