@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { logout } from "../actions";
 import { loadAlerts } from "@/lib/data";
+import { sweepAwaySessions } from "@/lib/sweep";
 import { ChatWidget } from "@/app/_components/chat/chat-widget";
+import { NotifySound } from "@/app/_components/notify-sound";
 import { AdminNav } from "./admin-nav";
 import { UserMenu } from "./user-menu";
 
@@ -33,6 +35,7 @@ export default async function ProtectedAdminLayout({
         console.error("Could not load the admin alerts:", e);
         return 0;
       }),
+    sweepAwaySessions(), // ends sessions whose tab was closed (result not needed)
   ]);
   if (!profile) redirect("/admin/login");
 
@@ -51,6 +54,7 @@ export default async function ProtectedAdminLayout({
         </div>
       </header>
       <main className="mx-auto max-w-6xl p-6">{children}</main>
+      <NotifySound as="admin" />
       <ChatWidget as="admin" />
     </div>
   );

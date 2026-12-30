@@ -1,0 +1,41 @@
+CHANGE 35 - 2-minute auto-pause, notification sounds, break / shift-end alarms
+Requires: Change 32 (heartbeat) and Change 34 / 34b deployed. ORDER: run the migration in Supabase FIRST, then deploy the code.
+
+1) AUTO-PAUSE AFTER 2 MINUTES (was 3)
+   supabase/migration-18_two-minute-away-pause.sql   (run in the Supabase SQL Editor; safe to run twice)
+   supabase/rollback-18.sql                          (only if you want 3 minutes again)
+   app/vp/[token]/presence.tsx   heartbeat every 30 s (was 60), kept by a tiny background worker so a hidden tab still beats
+   app/_components/ticker.ts     the worker timer (falls back to a normal timer)
+   (comments only: app/api/vp-heartbeat/route.ts, lib/sweep.ts)
+
+2) SOUNDS
+   public/sounds/new-message.mp3 (universfield 010)  new message or new notification
+   public/sounds/alarm.mp3       (universfield 050)  break over / shift over alarm
+   app/_components/sound.ts, sound-toggle.tsx   mute bell in the Messages window (this browser only; does not mute alarms)
+   app/_components/chat/chat-widget.tsx         ding when the unread MESSAGE count goes up (VP, client, admin)
+   app/_components/notify-sound.tsx + app/api/notify-count/route.ts
+        ding when a new NOTIFICATION arrives (VP bell, client bell, admin Notifications); checks every 45 s, also in a background tab,
+        and refreshes the page data so the bell shows the new count. The route returns only a number.
+   Mounted in: app/vp/[token]/layout.tsx, app/c/[token]/layout.tsx, app/admin/(protected)/layout.tsx
+
+3) ALARMS (VP pages only)
+   lib/alarms.ts, app/vp/[token]/vp-alarms.tsx, app/vp/[token]/layout.tsx
+   - BREAK: 1 hour after an open break started, the alarm repeats (ring, 2.5 s pause, ring ...) until the VP ends the break.
+   - SHIFT END: when the shift they are clocked in for ends, the alarm repeats until they clock out.
+   - A popup on the current page has "Stop alarm". After stopping it does not ring again for that break / shift (also after a reload).
+   - The tab title blinks while it rings. Uses the server clock, so a wrong computer clock does not matter.
+   - Break length is the constant BREAK_ALARM_MINUTES = 60 in lib/alarms.ts.
+   - Shift alarm only for fixed schedules (flexible / no schedule: no shift alarm). It uses the schedule of the client the VP clocked in for.
+
+DEPLOY: unzip over the project, npm run build, git add -A, git commit, git push origin main:real-data, git push origin main
+
+KNOWN LIMITS (technical debt)
+   - Browsers allow sound only after the page was clicked once. A VP who reloads and never clicks gets the popup + blinking title but no sound until the first click.
+   - Alarm sound is not muted by the bell (it is a reminder). Ask if you want a separate mute.
+   - If a VP takes several breaks, each break rings after its own 60 minutes (not a daily total).
+   - Hobby/Pro cost: heartbeat doubled (about 380k calls/month for 10 VPs working 8 h) + one notification check every 45 s per open tab.
+   - vp_notifications returns the latest 20, so the "unread" number for the sound is capped at 20.
+
+TESTED (local DB + browser): 1m50 silence stays open, 2m10 pauses at the last beat, resume works; heartbeat every 30 s;
+   break alarm popup + repeat + Stop alarm + no re-ring after reload; End Break stops it; shift-end alarm; no alarm while the shift is still running;
+   chat ding; notification ding; build and lint pass.

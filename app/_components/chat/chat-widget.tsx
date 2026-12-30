@@ -6,6 +6,8 @@ import { avatarUrl, chatApi, ChatClientError, type ChatViewer } from "@/lib/chat
 import { ONLINE_WINDOW_MS, type ChatActorKind, type ChatContact, type ChatConversation, type ChatInit, type ChatOther } from "@/lib/chat/types";
 import { Avatar, AnnouncementAvatar, chatName, ChatIcon, CloseIcon, PlusIcon, listTime } from "./chat-ui";
 import { ChatThread } from "./chat-thread";
+import { playChime } from "../sound";
+import { SoundToggle } from "../sound-toggle";
 
 type Tab = "all" | "inbox" | "announcement";
 type View = { name: "list" } | { name: "new" } | { name: "thread"; conv: Pick<ChatConversation, "id" | "kind" | "other"> };
@@ -94,6 +96,14 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
   const isOnline = (o: ChatOther) => !!o.last_seen && now - new Date(o.last_seen).getTime() < ONLINE_WINDOW_MS;
 
   const unread = data?.conversations.reduce((n, c) => n + c.unread, 0) ?? 0;
+  // a ding when the unread count goes UP (not for the first load, not when messages are read)
+  const prevUnread = useRef<number | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const prev = prevUnread.current;
+    prevUnread.current = unread;
+    if (prev !== null && unread > prev) playChime();
+  }, [data, unread]);
   useEffect(() => {
     const base = document.title.replace(/^\(\d+\) /, "");
     document.title = unread > 0 ? `(${unread}) ${base}` : base;
@@ -146,6 +156,7 @@ export function ChatWidget({ as, token = null, helpText }: { as: ChatActorKind; 
             <>
               <header className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
                 <h2 className="flex-1 text-base font-semibold">{view.name === "new" ? "New message" : "Messages"}</h2>
+                <SoundToggle />
                 {view.name === "list" ? (
                   <button type="button" onClick={showNew} aria-label="New message" title="New message" className="cursor-pointer rounded-full p-1.5 text-blue-600 transition hover:bg-blue-600 hover:text-white"><PlusIcon className="h-5 w-5" /></button>
                 ) : (
